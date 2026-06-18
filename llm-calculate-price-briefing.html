@@ -52,7 +52,7 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 56px 72px;
+  padding: 44px 64px;
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.4s ease, visibility 0.4s;
@@ -99,15 +99,15 @@ body {
   margin-bottom: 4px;
 }
 .slide-content p {
-  font-size: clamp(18px, 1.6vw, 26px);
-  line-height: 1.4;
+  font-size: clamp(17px, 1.4vw, 24px);
+  line-height: 1.35;
   color: var(--muted);
   max-width: 900px;
 }
 .slide-content p strong { color: var(--text); }
 .slide-content li {
-  font-size: clamp(16px, 1.4vw, 24px);
-  line-height: 1.4;
+  font-size: clamp(15px, 1.2vw, 21px);
+  line-height: 1.35;
   color: var(--muted);
 }
 .divider {
@@ -147,9 +147,9 @@ body {
   font-family: 'Space Grotesk', sans-serif;
 }
 .card p, .card li {
-  font-size: clamp(14px, 1.1vw, 18px);
+  font-size: clamp(13px, 1vw, 17px);
   color: var(--muted);
-  line-height: 1.5;
+  line-height: 1.4;
 }
 .card ul { list-style: none; padding: 0; }
 .card li { padding: 3px 0; }
@@ -299,7 +299,11 @@ td:first-child { font-weight: 500; }
   cursor: pointer;
   font-size: 20px;
   transition: background 0.2s;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
 }
+.nav-btn:focus { outline: none; }
 .nav-btn:hover { background: rgba(139,92,246,0.3); }
 .slide-counter { color: var(--muted); font-size: 15px; }
 @media (max-width: 768px) {

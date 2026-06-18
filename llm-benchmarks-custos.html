@@ -351,8 +351,12 @@
             cursor: pointer;
             font-size: 18px;
             transition: background 0.2s;
+            outline: none;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
         }
 
+        .nav-btn:focus { outline: none; }
         .nav-btn:hover { background: rgba(139, 92, 246, 0.3); }
         .slide-counter { color: var(--color-muted); font-size: 14px; }
 
