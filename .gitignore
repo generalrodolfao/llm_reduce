@@ -15,6 +15,4 @@ Thumbs.db
 .idea/
 
 # Generated
-generate_pdf.py
-generate_briefing_pdf.py
 
