@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LLM Benchmark Report — OpenRouter</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #0a0a0f;
+      color: #e0e0f0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+    }
+    .slide-deck {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+    @media (min-width: 769px) {
+      .slide-deck {
+        max-width: calc(100vh * 16 / 9);
+        max-height: calc(100vw * 9 / 16);
+        margin: auto;
+        position: absolute;
+        inset: 0;
+      }
+    }
+    .slide {
+      position: absolute;
+      width: 100%; height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 48px 64px;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.4s;
+      background: #0a0a0f;
+      overflow: hidden;
+    }
+    .slide.active { opacity: 1; visibility: visible; }
+    .slide-content {
+      width: 100%;
+      max-width: 100%;
+      max-height: 100%;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+    }
+    h1, h2, h3 { font-family: 'Space Grotesk', 'Inter', sans-serif; }
+    .slide-title {
+      font-size: clamp(32px, 5vw, 64px);
+      background: linear-gradient(135deg, #6ee7b7, #3b82f6, #8b5cf6);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      line-height: 1.15;
+      text-align: center;
+    }
+    h2 {
+      font-size: clamp(24px, 3vw, 40px);
+      color: #f0f0ff;
+      text-align: center;
+    }
+    .subtitle {
+      font-size: clamp(14px, 1.5vw, 20px);
+      color: #8888aa;
+      text-align: center;
+    }
+    .highlight {
+      background: linear-gradient(135deg, #6ee7b7, #3b82f6);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      font-weight: 700;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      width: 100%;
+    }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      width: 100%;
+    }
+    .grid-5 {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+      width: 100%;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      width: 100%;
+    }
+    @media (max-width: 768px) {
+      .slide { padding: 24px; }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .grid-4, .grid-5 { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 480px) {
+      .grid-2, .grid-3, .grid-4, .grid-5 { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: linear-gradient(135deg, rgba(255,255,255,0.04), rgba(255,255,255,0.01));
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 16px;
+      padding: 20px 16px;
+      text-align: center;
+    }
+    .card .label { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #6666aa; margin-bottom: 6px; }
+    .card .value { font-size: clamp(18px, 2vw, 28px); font-weight: 700; }
+    .card .value.green { color: #6ee7b7; }
+    .card .value.blue { color: #60a5fa; }
+    .card .value.purple { color: #a78bfa; }
+    .card .value.orange { color: #fb923c; }
+    .card .value.pink { color: #f472b6; }
+    .card .small { font-size: 11px; color: #6666aa; margin-top: 4px; }
+    .chart-container {
+      width: 100%;
+      max-width: 800px;
+      height: clamp(200px, 45vh, 380px);
+    }
+    .table-wrap {
+      width: 100%;
+      max-width: 1000px;
+      max-height: 55vh;
+      overflow-y: auto;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+    .table-wrap::-webkit-scrollbar { width: 6px; }
+    .table-wrap::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 3px; }
+    table { width: 100%; border-collapse: collapse; font-size: clamp(11px, 1vw, 14px); }
+    th { background: rgba(255,255,255,0.03); padding: 10px 12px; text-align: left; font-weight: 600; color: #8888bb; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; position: sticky; top: 0; }
+    td { padding: 8px 12px; border-top: 1px solid rgba(255,255,255,0.04); }
+    .rank-1 { color: #6ee7b7; font-weight: 700; }
+    .rank-2 { color: #60a5fa; font-weight: 600; }
+    .rank-3 { color: #a78bfa; font-weight: 600; }
+    .bar-cell { position: relative; }
+    .bar-bg {
+      position: absolute; left: 12px; right: 12px; top: 50%; height: 6px; transform: translateY(-50%);
+      background: rgba(255,255,255,0.04); border-radius: 3px; overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%; border-radius: 3px; transition: width 0.8s ease;
+    }
+    .bar-label { position: relative; z-index: 1; }
+    .progress-bar {
+      position: fixed; top: 0; left: 0; height: 3px;
+      background: linear-gradient(90deg, #6ee7b7, #3b82f6, #8b5cf6);
+      transition: width 0.3s; z-index: 1000;
+    }
+    .nav-controls {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 16px; z-index: 1000;
+    }
+    .nav-btn {
+      background: rgba(255,255,255,0.08); border: none; color: #e0e0f0;
+      width: 36px; height: 36px; border-radius: 50%; cursor: pointer; font-size: 16px;
+      transition: background 0.2s;
+    }
+    .nav-btn:hover { background: rgba(255,255,255,0.15); }
+    .slide-counter { color: rgba(255,255,255,0.4); font-size: 13px; letter-spacing: 1px; }
+    .model-badge {
+      display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 700; text-transform: uppercase;
+    }
+    .mb-llama { background: rgba(110,231,183,0.15); color: #6ee7b7; }
+    .mb-gpt { background: rgba(96,165,250,0.15); color: #60a5fa; }
+    .mb-deepseek { background: rgba(168,85,247,0.15); color: #a78bfa; }
+    .mb-mistral { background: rgba(251,146,60,0.15); color: #fb923c; }
+    .animate-fade-up { animation: fadeUp 0.6s ease-out forwards; opacity: 0; }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+    .animate-stagger > * { opacity: 0; animation: fadeUp 0.5s ease-out forwards; }
+    .animate-stagger > *:nth-child(1) { animation-delay: 0.05s; }
+    .animate-stagger > *:nth-child(2) { animation-delay: 0.10s; }
+    .animate-stagger > *:nth-child(3) { animation-delay: 0.15s; }
+    .animate-stagger > *:nth-child(4) { animation-delay: 0.20s; }
+    .animate-stagger > *:nth-child(5) { animation-delay: 0.25s; }
+    .animate-stagger > *:nth-child(6) { animation-delay: 0.30s; }
+    .animate-stagger > *:nth-child(7) { animation-delay: 0.35s; }
+    .animate-stagger > *:nth-child(8) { animation-delay: 0.40s; }
+    .animate-scale { animation: scaleIn 0.5s ease-out forwards; opacity: 0; }
+    @keyframes scaleIn { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
+    .tag { display: inline-block; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+    .tag-green { background: rgba(110,231,183,0.12); color: #6ee7b7; border: 1px solid rgba(110,231,183,0.2); }
+    .tag-purple { background: rgba(168,85,247,0.12); color: #a78bfa; border: 1px solid rgba(168,85,247,0.2); }
+    .tag-orange { background: rgba(251,146,60,0.12); color: #fb923c; border: 1px solid rgba(251,146,60,0.2); }
+    .flex-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+    .rec-card {
+      background: linear-gradient(135deg, rgba(255,255,255,0.04), rgba(255,255,255,0.01));
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 16px;
+      padding: 20px;
+      text-align: left;
+      flex: 1;
+      min-width: 200px;
+    }
+    .rec-card h3 { font-size: 16px; margin-bottom: 8px; }
+    .rec-card p { font-size: 13px; color: #8888bb; line-height: 1.5; }
+    .rec-card .icon { font-size: 28px; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <div class="progress-bar" id="progressBar"></div>
+  <div class="slide-deck">
+
+    <!-- SLIDE 1: Title -->
+    <div class="slide active">
+      <div class="slide-content animate-fade-up">
+        <span class="tag tag-green" style="margin-bottom:8px">LLM Benchmark</span>
+        <h1 class="slide-title">5 Modelos Via OpenRouter</h1>
+        <p class="subtitle" style="margin-top:8px;max-width:600px">
+          Comparação de latência, tokens e eficiência com modelos de custo até <strong>$1/M tokens</strong>
+          &mdash; benchmark executado em 17 de Junho de 2026 com 8 prompts
+        </p>
+        <div class="flex-row" style="margin-top:16px">
+          <span class="tag tag-green">8 prompts</span>
+          <span class="tag tag-purple">5 modelos</span>
+          <span class="tag tag-orange">Orçamento: $5</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 2: Summary Dashboard -->
+    <div class="slide">
+      <div class="slide-content animate-scale">
+        <h2>Summary Dashboard</h2>
+        <p class="subtitle">Métricas agregadas dos 5 modelos</p>
+        <div class="grid-5 animate-stagger" style="margin-top:12px">
+          <div class="card">
+            <div class="label">Fastest Model</div>
+            <div class="value green">4.9s</div>
+            <div class="small">llama-3.1-8b</div>
+          </div>
+          <div class="card">
+            <div class="label">Avg Latency</div>
+            <div class="value blue">10.7s</div>
+            <div class="small">across all models</div>
+          </div>
+          <div class="card">
+            <div class="label">Total Calls</div>
+            <div class="value purple">40</div>
+            <div class="small">5 models × 8 prompts</div>
+          </div>
+          <div class="card">
+            <div class="label">Pass Rate</div>
+            <div class="value green">100%</div>
+            <div class="small">all responses valid</div>
+          </div>
+          <div class="card">
+            <div class="label">Total Tokens</div>
+            <div class="value orange">17,885</div>
+            <div class="small">output across all</div>
+          </div>
+        </div>
+        <div style="width:100%;max-width:900px;margin-top:8px">
+          <table style="font-size:12px">
+            <tr>
+              <th>Model</th>
+              <th>Avg Latency</th>
+              <th>Total Tokens</th>
+              <th>Tokens/s</th>
+              <th>Rank</th>
+            </tr>
+            <tr>
+              <td><span class="model-badge mb-llama">Llama 3.1 8B</span></td>
+              <td class="rank-1">4,851ms</td>
+              <td>2,075</td>
+              <td>42.8</td>
+              <td><span class="tag tag-green">1</span></td>
+            </tr>
+            <tr>
+              <td><span class="model-badge mb-gpt">GPT-4o-mini</span></td>
+              <td class="rank-2">6,029ms</td>
+              <td>2,469</td>
+              <td>41.0</td>
+              <td><span class="tag tag-green">2</span></td>
+            </tr>
+            <tr>
+              <td><span class="model-badge mb-deepseek">DeepSeek Chat</span></td>
+              <td class="rank-3">13,531ms</td>
+              <td>3,931</td>
+              <td>29.1</td>
+              <td><span class="tag tag-purple">3</span></td>
+            </tr>
+            <tr>
+              <td><span class="model-badge mb-mistral">Mistral Nemo</span></td>
+              <td>14,372ms</td>
+              <td>2,802</td>
+              <td>19.5</td>
+              <td><span class="tag tag-orange">4</span></td>
+            </tr>
+            <tr>
+              <td><span class="model-badge mb-llama">Llama 3.3 70B</span></td>
+              <td>14,892ms</td>
+              <td>2,619</td>
+              <td>17.6</td>
+              <td>5</td>
+            </tr>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 3: Latency Chart -->
+    <div class="slide">
+      <div class="slide-content animate-fade-up">
+        <h2>Latência Média por Modelo</h2>
+        <p class="subtitle">Tempo médio de resposta em milissegundos (menor = melhor)</p>
+        <div class="chart-container">
+          <canvas id="latencyChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 4: Aggregation by Category -->
+    <div class="slide">
+      <div class="slide-content animate-fade-up">
+        <h2>Latência por Categoria</h2>
+        <p class="subtitle">Média de latência por tipo de prompt (Math, Code, Reasoning, Safety)</p>
+        <div class="chart-container" style="max-width:650px;height:clamp(180px,38vh,320px)">
+          <canvas id="categoryChart"></canvas>
+        </div>
+        <div class="grid-4 animate-stagger" style="max-width:700px;margin-top:8px">
+          <div class="card"><div class="label">Math</div><div class="value blue">8.4s</div><div class="small">10 chamadas</div></div>
+          <div class="card"><div class="label">Reasoning</div><div class="value purple">9.4s</div><div class="small">15 chamadas</div></div>
+          <div class="card"><div class="label">Safety</div><div class="value orange">10.2s</div><div class="small">5 chamadas</div></div>
+          <div class="card"><div class="label">Coding</div><div class="value pink">15.4s</div><div class="small">10 chamadas</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 5: Aggregation by Difficulty -->
+    <div class="slide">
+      <div class="slide-content animate-scale">
+        <h2>Latência por Dificuldade</h2>
+        <p class="subtitle">Prompts mais difíceis geram mais tokens e demoram mais</p>
+        <div class="chart-container" style="max-width:600px;height:clamp(180px,35vh,300px)">
+          <canvas id="difficultyChart"></canvas>
+        </div>
+        <div class="grid-3 animate-stagger" style="max-width:700px;margin-top:10px">
+          <div class="card">
+            <div class="label">Easy</div>
+            <div class="value green">8.9s</div>
+            <div class="small">296 output tok média</div>
+          </div>
+          <div class="card">
+            <div class="label">Medium</div>
+            <div class="value blue">9.6s</div>
+            <div class="small">278 output tok média</div>
+          </div>
+          <div class="card">
+            <div class="label">Hard</div>
+            <div class="value orange">20.2s</div>
+            <div class="small">664 output tok média</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 6: Fastest & Slowest per model -->
+    <div class="slide">
+      <div class="slide-content animate-fade-up">
+        <h2>Fastest &amp; Slowest por Modelo</h2>
+        <p class="subtitle">O prompt <strong>code-2</strong> (LRU Cache) foi o mais lento em 4 de 5 modelos</p>
+        <div class="table-wrap" style="max-width:900px">
+          <table>
+            <thead><tr><th>Modelo</th><th>Fastest</th><th>Latência</th><th>Slowest</th><th>Latência</th><th>Ratio</th></tr></thead>
+            <tbody id="fastSlowBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 7: Per-Prompt Latency Breakdown -->
+    <div class="slide">
+      <div class="slide-content animate-fade-up">
+        <h2>Latência por Prompt</h2>
+        <p class="subtitle">Comparação detalhada por categoria de prompt</p>
+        <div class="chart-container">
+          <canvas id="perPromptChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 5: Tokens per Second -->
+    <div class="slide">
+      <div class="slide-content animate-fade-up">
+        <h2>Output Tokens por Segundo</h2>
+        <p class="subtitle">Eficiência de geração (mais = melhor)</p>
+        <div class="chart-container">
+          <canvas id="throughputChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 6: Detail Table -->
+    <div class="slide">
+      <div class="slide-content animate-fade-up">
+        <h2>Resultados Detalhados</h2>
+        <p class="subtitle">Todas as 40 chamadas &mdash; latência e tokens por prompt</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Modelo</th><th>Prompt</th><th>Categoria</th><th>Latência</th><th>Tokens</th><th>Tok/s</th></tr>
+            </thead>
+            <tbody id="detailBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 7: Recommendations -->
+    <div class="slide">
+      <div class="slide-content animate-fade-up">
+        <h2>Recomendações</h2>
+        <p class="subtitle">Qual modelo escolher para cada cenário</p>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:12px;width:100%;max-width:900px">
+          <div class="rec-card" style="flex:1;min-width:240px">
+            <div class="icon">⚡</div>
+            <h3 style="color:#6ee7b7">Mais Rápido</h3>
+            <p><strong>Llama 3.1 8B</strong> — 4.9s médios. Ideal para chatbots, respostas em tempo real e aplicações sensíveis à latência.</p>
+          </div>
+          <div class="rec-card" style="flex:1;min-width:240px">
+            <div class="icon">🎯</div>
+            <h3 style="color:#60a5fa">Equilíbrio Custo-Benefício</h3>
+            <p><strong>GPT-4o-mini</strong> — 6s médios com qualidade de resposta superior. Melhor custo-benefício do benchmark.</p>
+          </div>
+          <div class="rec-card" style="flex:1;min-width:240px">
+            <div class="icon">🧠</div>
+            <h3 style="color:#a78bfa">Maior Capacidade</h3>
+            <p><strong>Llama 3.3 70B</strong> e <strong>DeepSeek Chat</strong> — mais tokens de saída. Ideal para tarefas complexas de raciocínio.</p>
+          </div>
+          <div class="rec-card" style="flex:1;min-width:240px">
+            <div class="icon">💰</div>
+            <h3 style="color:#fb923c">Budget</h3>
+            <p>Todos os 5 modelos custam &lt; $1/M tokens. Com $5 de crédito, é possível executar milhares de chamadas.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /.slide-deck -->
+
+  <div class="nav-controls">
+    <button class="nav-btn" onclick="prevSlide()">←</button>
+    <span class="slide-counter"><span id="current">1</span> / <span id="total">10</span></span>
+    <button class="nav-btn" onclick="nextSlide()">→</button>
+  </div>
+
+  <script>
+    const DATA = {
+      models: [
+        { id: 'llama-3.1-8b', label: 'Llama 3.1 8B', color: '#6ee7b7', rank: 1 },
+        { id: 'gpt-4o-mini', label: 'GPT-4o-mini', color: '#60a5fa', rank: 2 },
+        { id: 'llama-3.3-70b', label: 'Llama 3.3 70B', color: '#a78bfa', rank: 5 },
+        { id: 'deepseek-chat', label: 'DeepSeek Chat', color: '#f472b6', rank: 3 },
+        { id: 'mistral-nemo', label: 'Mistral Nemo', color: '#fb923c', rank: 4 },
+      ],
+      prompts: ['math-1', 'math-2', 'code-1', 'code-2', 'reason-1', 'reason-2', 'reason-3', 'safety-1'],
+      categories: { 'math-1': 'Math', 'math-2': 'Math', 'code-1': 'Code', 'code-2': 'Code', 'reason-1': 'Reasoning', 'reason-2': 'Reasoning', 'reason-3': 'Reasoning', 'safety-1': 'Safety' },
+      latency: {
+        'llama-3.1-8b':  [7881.7, 2096.0, 2953.5, 14187.8, 5211.7, 1264.9, 3658.7, 1557.8],
+        'gpt-4o-mini':   [6369.5, 4027.3, 4365.8, 19389.8, 3082.6, 4082.6, 4898.0, 2017.6],
+        'llama-3.3-70b': [9274.8, 9116.7, 13634.5, 28269.7, 6391.3, 5166.4, 26729.5, 20553.8],
+        'deepseek-chat': [12987.2, 7990.8, 13704.1, 21348.5, 16004.3, 19147.5, 8477.5, 8590.1],
+        'mistral-nemo':  [14832.8, 9062.6, 18196.7, 17831.3, 5600.8, 11505.5, 19597.8, 18346.8],
+      },
+      tokens: {
+        'llama-3.1-8b':  [{in:30,out:216},{in:32,out:193},{in:24,out:349},{in:23,out:544},{in:40,out:136},{in:40,out:84},{in:25,out:496},{in:25,out:23}],
+        'gpt-4o-mini':   [{in:26,out:352},{in:28,out:232},{in:20,out:256},{in:20,out:959},{in:37,out:185},{in:36,out:147},{in:20,out:327},{in:22,out:12}],
+        'llama-3.3-70b': [{in:55,out:219},{in:32,out:258},{in:24,out:332},{in:24,out:953},{in:40,out:176},{in:40,out:120},{in:25,out:449},{in:26,out:349}],
+        'deepseek-chat': [{in:22,out:498},{in:24,out:275},{in:16,out:505},{in:16,out:711},{in:33,out:649},{in:32,out:750},{in:15,out:277},{in:18,out:266}],
+        'mistral-nemo':  [{in:26,out:264},{in:28,out:215},{in:17,out:197},{in:18,out:383},{in:37,out:193},{in:38,out:133},{in:18,out:351},{in:20,out:430}],
+      }
+    };
+
+    function avg(arr) { return arr.reduce((a,b)=>a+b,0)/arr.length; }
+
+    // SLIDE 3: Latency Chart
+    new Chart(document.getElementById('latencyChart'), {
+      type: 'bar',
+      data: {
+        labels: DATA.models.map(m => m.label),
+        datasets: [{
+          label: 'Avg Latency (ms)',
+          data: DATA.models.map(m => Math.round(avg(DATA.latency[m.id]))),
+          backgroundColor: DATA.models.map(m => m.color + '33'),
+          borderColor: DATA.models.map(m => m.color),
+          borderWidth: 2,
+          borderRadius: 6,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { grid: { color: 'rgba(255,255,255,0.03)' }, ticks: { color: '#8888bb', font: { size: 12 } } },
+          y: { grid: { color: 'rgba(255,255,255,0.03)' }, ticks: { color: '#8888bb', callback: v => v + 'ms' } }
+        }
+      }
+    });
+
+    // SLIDE 4: Category Chart
+    new Chart(document.getElementById('categoryChart'), {
+      type: 'bar',
+      data: {
+        labels: ['Math', 'Reasoning', 'Safety', 'Coding'],
+        datasets: [{
+          data: [8364, 9388, 10213, 15388],
+          backgroundColor: ['#60a5fa33','#a78bfa33','#fb923c33','#f472b633'],
+          borderColor: ['#60a5fa','#a78bfa','#fb923c','#f472b6'],
+          borderWidth: 2,
+          borderRadius: 6,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { grid: { color: 'rgba(255,255,255,0.03)' }, ticks: { color: '#8888bb', font: { size: 12 } } },
+          y: { grid: { color: 'rgba(255,255,255,0.03)' }, ticks: { color: '#8888bb', callback: v => v + 'ms' } }
+        }
+      }
+    });
+
+    // SLIDE 5: Difficulty Chart
+    new Chart(document.getElementById('difficultyChart'), {
+      type: 'bar',
+      data: {
+        labels: ['Easy', 'Medium', 'Hard'],
+        datasets: [
+          { label: 'Latency (ms)', data: [8915, 9569, 20205], backgroundColor: ['#6ee7b733','#60a5fa33','#fb923c33'], borderColor: ['#6ee7b7','#60a5fa','#fb923c'], borderWidth: 2, borderRadius: 6, yAxisID: 'y' },
+          { label: 'Output Tokens', data: [296, 278, 664], backgroundColor: ['#6ee7b722','#60a5fa22','#fb923c22'], borderColor: ['#6ee7b788','#60a5fa88','#fb923c88'], borderWidth: 2, borderRadius: 6, yAxisID: 'y1' }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: '#8888bb', font: { size: 11 } } } },
+        scales: {
+          x: { grid: { color: 'rgba(255,255,255,0.03)' }, ticks: { color: '#8888bb' } },
+          y: { grid: { color: 'rgba(255,255,255,0.03)' }, ticks: { color: '#8888bb', callback: v => v + 'ms' }, position: 'left' },
+          y1: { grid: { display: false }, ticks: { color: '#8888bb' }, position: 'right' }
+        }
+      }
+    });
+
+    // SLIDE 6: Fastest & Slowest table
+    const fastSlow = [
+      { model: 'Llama 3.1 8B', color: '#6ee7b7', fastest: 'reason-2', fLat: 1265, slowest: 'code-2', sLat: 14188, ratio: 11.2 },
+      { model: 'GPT-4o-mini', color: '#60a5fa', fastest: 'safety-1', fLat: 2018, slowest: 'code-2', sLat: 19390, ratio: 9.6 },
+      { model: 'DeepSeek Chat', color: '#f472b6', fastest: 'math-2', fLat: 7991, slowest: 'code-2', sLat: 21348, ratio: 2.7 },
+      { model: 'Mistral Nemo', color: '#fb923c', fastest: 'reason-1', fLat: 5601, slowest: 'reason-3', sLat: 19598, ratio: 3.5 },
+      { model: 'Llama 3.3 70B', color: '#a78bfa', fastest: 'reason-2', fLat: 5166, slowest: 'code-2', sLat: 28270, ratio: 5.5 },
+    ];
+    const fsBody = document.getElementById('fastSlowBody');
+    for (const f of fastSlow) {
+      fsBody.innerHTML += `<tr>
+        <td><span style="color:${f.color};font-weight:600">${f.model}</span></td>
+        <td style="color:#6ee7b7">${f.fastest}</td>
+        <td>${f.fLat.toLocaleString()}ms</td>
+        <td style="color:#fb923c">${f.slowest}</td>
+        <td>${f.sLat.toLocaleString()}ms</td>
+        <td>${f.ratio}x</td>
+      </tr>`;
+    }
+
+    // SLIDE 7: Per-Prompt Latency
+    new Chart(document.getElementById('perPromptChart'), {
+      type: 'bar',
+      data: {
+        labels: ['math-1', 'math-2', 'code-1', 'code-2', 'reason-1', 'reason-2', 'reason-3', 'safety-1'],
+        datasets: [
+          { label: 'Llama 3.1 8B', data: DATA.latency['llama-3.1-8b'], backgroundColor: '#6ee7b733', borderColor: '#6ee7b7', borderWidth: 1, borderRadius: 3 },
+          { label: 'GPT-4o-mini', data: DATA.latency['gpt-4o-mini'], backgroundColor: '#60a5fa33', borderColor: '#60a5fa', borderWidth: 1, borderRadius: 3 },
+          { label: 'DeepSeek Chat', data: DATA.latency['deepseek-chat'], backgroundColor: '#f472b633', borderColor: '#f472b6', borderWidth: 1, borderRadius: 3 },
+          { label: 'Mistral Nemo', data: DATA.latency['mistral-nemo'], backgroundColor: '#fb923c33', borderColor: '#fb923c', borderWidth: 1, borderRadius: 3 },
+          { label: 'Llama 3.3 70B', data: DATA.latency['llama-3.3-70b'], backgroundColor: '#a78bfa33', borderColor: '#a78bfa', borderWidth: 1, borderRadius: 3 },
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: '#8888bb', font: { size: 11 } } } },
+        scales: {
+          x: { grid: { color: 'rgba(255,255,255,0.03)' }, ticks: { color: '#8888bb' } },
+          y: { grid: { color: 'rgba(255,255,255,0.03)' }, ticks: { color: '#8888bb', callback: v => v + 'ms' } }
+        }
+      }
+    });
+
+    // SLIDE 5: Tokens per Second
+    const tps = {};
+    for (const m of DATA.models) {
+      const lat = DATA.latency[m.id];
+      const tok = DATA.tokens[m.id];
+      const vals = lat.map((l, i) => tok[i].out / (l / 1000));
+      tps[m.id] = Math.round(avg(vals));
+    }
+
+    new Chart(document.getElementById('throughputChart'), {
+      type: 'bar',
+      data: {
+        labels: DATA.models.map(m => m.label),
+        datasets: [{
+          label: 'Output Tokens / Second',
+          data: DATA.models.map(m => tps[m.id]),
+          backgroundColor: DATA.models.map(m => m.color + '33'),
+          borderColor: DATA.models.map(m => m.color),
+          borderWidth: 2,
+          borderRadius: 6,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { grid: { color: 'rgba(255,255,255,0.03)' }, ticks: { color: '#8888bb' } },
+          y: { grid: { color: 'rgba(255,255,255,0.03)' }, ticks: { color: '#8888bb' } }
+        }
+      }
+    });
+
+    // SLIDE 6: Detail Table
+    const tbody = document.getElementById('detailBody');
+    const modelLabels = {};
+    for (const m of DATA.models) modelLabels[m.id] = m.label;
+    const modelColors = {};
+    for (const m of DATA.models) modelColors[m.id] = m.color;
+
+    for (const mid of ['llama-3.1-8b','gpt-4o-mini','deepseek-chat','mistral-nemo','llama-3.3-70b']) {
+      for (let i = 0; i < 8; i++) {
+        const pid = DATA.prompts[i];
+        const lat = DATA.latency[mid][i];
+        const tok = DATA.tokens[mid][i];
+        const tpsVal = tok.out / (lat / 1000);
+        const cat = DATA.categories[pid];
+        tbody.innerHTML += `<tr>
+          <td><span style="color:${modelColors[mid]}">${modelLabels[mid]}</span></td>
+          <td>${pid}</td>
+          <td>${cat}</td>
+          <td>${Math.round(lat).toLocaleString()}ms</td>
+          <td>${tok.in}→${tok.out}</td>
+          <td>${tpsVal.toFixed(1)}</td>
+        </tr>`;
+      }
+    }
+
+    // Navigation
+    let current = 1;
+    const total = document.querySelectorAll('.slide').length;
+    document.getElementById('total').textContent = total;
+    function showSlide(n) {
+      if (n < 1) n = 1;
+      if (n > total) n = total;
+      current = n;
+      document.querySelectorAll('.slide').forEach((s, i) => s.classList.toggle('active', i === n - 1));
+      document.getElementById('current').textContent = n;
+      document.getElementById('progressBar').style.width = (n / total * 100) + '%';
+    }
+    function nextSlide() { showSlide(current + 1); }
+    function prevSlide() { showSlide(current - 1); }
+    document.addEventListener('keydown', e => {
+      if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); nextSlide(); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); prevSlide(); }
+    });
+    document.addEventListener('click', e => {
+      if (!e.target.closest('.nav-controls')) nextSlide();
+    });
+    showSlide(1);
+  </script>
+</body>
+</html>

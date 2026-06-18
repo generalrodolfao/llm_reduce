@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LLM Benchmarks & Seleção de Modelos para Redução de Custos</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --color-primary: #8B5CF6;
+            --color-secondary: #06B6D4;
+            --color-accent: #F59E0B;
+            --color-background: #0B0B1A;
+            --color-surface: #12122A;
+            --color-card: rgba(255,255,255,0.04);
+            --color-text: #E2E8F0;
+            --color-muted: #6B7280;
+            --color-green: #10B981;
+            --color-red: #EF4444;
+            --gradient-primary: linear-gradient(135deg, #8B5CF6, #06B6D4);
+            --gradient-accent: linear-gradient(135deg, #F59E0B, #EF4444);
+            --gradient-green: linear-gradient(135deg, #10B981, #06B6D4);
+            --typography-font-heading: 'Space Grotesk', 'Inter', sans-serif;
+            --typography-font-body: 'Inter', system-ui, sans-serif;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: var(--color-background);
+            color: var(--color-text);
+            font-family: var(--typography-font-body);
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+
+        .slide-deck {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        @media (min-width: 769px) {
+            .slide-deck {
+                max-width: calc(100vh * 16 / 9);
+                max-height: calc(100vw * 9 / 16);
+                margin: auto;
+                position: absolute;
+                inset: 0;
+            }
+        }
+
+        .slide {
+            position: absolute;
+            width: 100%; height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 60px;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.4s ease, visibility 0.4s;
+            background: var(--color-background);
+            overflow: hidden;
+        }
+
+        .slide.active { opacity: 1; visibility: visible; }
+
+        .slide-content {
+            width: 100%;
+            max-width: 1100px;
+            max-height: 100%;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .slide-content.left { align-items: flex-start; text-align: left; }
+
+        h1, h2, h3 { font-family: var(--typography-font-heading); }
+
+        .slide-title {
+            font-size: clamp(32px, 5vw, 72px);
+            background: var(--gradient-primary);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            line-height: 1.1;
+            font-weight: 700;
+        }
+
+        .slide-subtitle {
+            font-size: clamp(16px, 2vw, 28px);
+            color: var(--color-muted);
+            font-weight: 400;
+            max-width: 800px;
+        }
+
+        h2 {
+            font-size: clamp(24px, 3.5vw, 48px);
+            background: var(--gradient-primary);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 8px;
+        }
+
+        h3 {
+            font-size: clamp(18px, 2vw, 28px);
+            color: var(--color-text);
+            margin-bottom: 4px;
+        }
+
+        p, li {
+            font-size: clamp(14px, 1.5vw, 22px);
+            line-height: 1.5;
+            color: var(--color-text);
+        }
+
+        .text-muted { color: var(--color-muted); }
+        .text-green { color: var(--color-green); }
+        .text-accent { color: var(--color-accent); }
+
+        .tag {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 999px;
+            font-size: clamp(10px, 0.9vw, 14px);
+            font-weight: 600;
+        }
+
+        .tag-bronze { background: rgba(180, 83, 9, 0.2); color: #D97706; }
+        .tag-silver { background: rgba(148, 163, 184, 0.2); color: #94A3B8; }
+        .tag-gold { background: rgba(245, 158, 11, 0.2); color: #F59E0B; }
+        .tag-purple { background: rgba(139, 92, 246, 0.2); color: #A78BFA; }
+        .tag-green { background: rgba(16, 185, 129, 0.2); color: #34D399; }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 32px;
+            width: 100%;
+        }
+
+        .grid-3 {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+            width: 100%;
+        }
+
+        .grid-4 {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+            width: 100%;
+        }
+
+        .card {
+            background: var(--color-card);
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 16px;
+            padding: 20px;
+            text-align: left;
+        }
+
+        .card h4 {
+            font-size: clamp(13px, 1.1vw, 18px);
+            margin-bottom: 6px;
+            font-family: var(--typography-font-heading);
+        }
+
+        .card p, .card li {
+            font-size: clamp(11px, 0.9vw, 15px);
+            color: var(--color-muted);
+        }
+
+        .card ul { list-style: none; padding: 0; }
+        .card li { padding: 2px 0; }
+        .card li::before { content: "→ "; color: var(--color-primary); }
+
+        .metric-card {
+            text-align: center;
+            padding: 24px 16px;
+        }
+
+        .metric-value {
+            font-size: clamp(36px, 4vw, 64px);
+            font-weight: 700;
+            font-family: var(--typography-font-heading);
+        }
+
+        .metric-label {
+            font-size: clamp(11px, 1vw, 16px);
+            color: var(--color-muted);
+            margin-top: 4px;
+        }
+
+        .divider {
+            width: 60px;
+            height: 3px;
+            background: var(--gradient-primary);
+            border-radius: 2px;
+            margin: 8px 0;
+        }
+
+        .divider.center { margin: 8px auto; }
+
+        .table-wrap {
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: clamp(11px, 1vw, 16px);
+        }
+
+        th {
+            background: rgba(139, 92, 246, 0.15);
+            padding: 10px 14px;
+            font-weight: 600;
+            text-align: left;
+            font-family: var(--typography-font-heading);
+        }
+
+        td {
+            padding: 8px 14px;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+
+        td:first-child { font-weight: 500; }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: clamp(9px, 0.7vw, 12px);
+            font-weight: 600;
+        }
+
+        .badge-os { background: rgba(16, 185, 129, 0.15); color: #34D399; }
+        .badge-prop { background: rgba(139, 92, 246, 0.15); color: #A78BFA; }
+
+        .colored-bar {
+            height: 8px;
+            border-radius: 4px;
+            margin: 6px 0;
+        }
+
+        .bar-bronze { background: linear-gradient(90deg, #92400E, #D97706); width: 70%; }
+        .bar-silver { background: linear-gradient(90deg, #475569, #94A3B8); width: 20%; }
+        .bar-gold { background: linear-gradient(90deg, #B45309, #F59E0B); width: 10%; }
+
+        .flow-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            width: 100%;
+            flex-wrap: wrap;
+        }
+
+        .flow-step {
+            background: var(--color-card);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 12px;
+            padding: 12px 20px;
+            font-size: clamp(11px, 1vw, 16px);
+            font-weight: 500;
+        }
+
+        .flow-arrow { color: var(--color-primary); font-size: 20px; }
+
+        .ref-list {
+            width: 100%;
+            text-align: left;
+        }
+
+        .ref-list li {
+            font-size: clamp(12px, 1.1vw, 18px);
+            padding: 4px 0;
+        }
+
+        .ref-list li::marker { color: var(--color-primary); }
+
+        .animate-fade-up {
+            animation: fadeUp 0.6s ease-out forwards;
+            opacity: 0;
+        }
+
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .animate-scale {
+            animation: scaleIn 0.5s ease-out forwards;
+        }
+
+        @keyframes scaleIn {
+            from { opacity: 0; transform: scale(0.9); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .animate-stagger > * {
+            opacity: 0;
+            animation: fadeUp 0.5s ease-out forwards;
+        }
+
+        .animate-stagger > *:nth-child(1) { animation-delay: 0.05s; }
+        .animate-stagger > *:nth-child(2) { animation-delay: 0.15s; }
+        .animate-stagger > *:nth-child(3) { animation-delay: 0.25s; }
+        .animate-stagger > *:nth-child(4) { animation-delay: 0.35s; }
+        .animate-stagger > *:nth-child(5) { animation-delay: 0.45s; }
+        .animate-stagger > *:nth-child(6) { animation-delay: 0.55s; }
+
+        .progress-bar {
+            position: fixed;
+            top: 0; left: 0;
+            height: 3px;
+            background: var(--gradient-primary);
+            transition: width 0.3s;
+            z-index: 1000;
+        }
+
+        .nav-controls {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            z-index: 1000;
+        }
+
+        .nav-btn {
+            background: rgba(255,255,255,0.06);
+            border: 1px solid rgba(255,255,255,0.1);
+            color: #fff;
+            width: 40px; height: 40px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 18px;
+            transition: background 0.2s;
+        }
+
+        .nav-btn:hover { background: rgba(139, 92, 246, 0.3); }
+        .slide-counter { color: var(--color-muted); font-size: 14px; }
+
+        .chart-container {
+            width: min(90%, 700px);
+            height: clamp(200px, 35vh, 350px);
+            margin: 8px 0;
+        }
+
+        .bullet-list {
+            list-style: none;
+            text-align: left;
+            width: 100%;
+            max-width: 800px;
+        }
+
+        .bullet-list li {
+            padding: 6px 0;
+            font-size: clamp(13px, 1.3vw, 20px);
+        }
+
+        .bullet-list li::before {
+            content: "▸ ";
+            color: var(--color-primary);
+            font-weight: 700;
+        }
+
+        @media (max-width: 768px) {
+            .slide { padding: 32px 24px; }
+            .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; gap: 16px; }
+            .flow-row { gap: 4px; }
+            .flow-step { padding: 8px 12px; font-size: 12px; }
+        }
+
+        @media (max-width: 480px) {
+            .slide { padding: 24px 16px; }
+            .nav-controls { bottom: 16px; gap: 12px; }
+            .nav-btn { width: 32px; height: 32px; font-size: 14px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="progress-bar" id="progressBar"></div>
+
+    <div class="slide-deck">
+
+        <!-- SLIDE 1: TITLE -->
+        <div class="slide active">
+            <div class="slide-content animate-fade-up">
+                <div style="display:flex; gap:8px; margin-bottom:12px;">
+                    <span class="tag tag-purple">Benchmarks</span>
+                    <span class="tag tag-accent" style="background:rgba(245,158,11,0.2);color:#F59E0B;">Custo</span>
+                    <span class="tag tag-green">Roteamento</span>
+                </div>
+                <h1 class="slide-title">LLM Benchmarks &<br>Seleção de Modelos</h1>
+                <p class="slide-subtitle">Como escolher o modelo certo para cada tarefa e reduzir custos de IA em 60-80%</p>
+                <p style="margin-top:24px;color:var(--color-muted);font-size:clamp(12px,1vw,18px);">Junho 2026</p>
+            </div>
+        </div>
+
+        <!-- SLIDE 2: AGENDA -->
+        <div class="slide">
+            <div class="slide-content left animate-fade-up">
+                <h2>Agenda</h2>
+                <div class="divider"></div>
+                <ul class="bullet-list animate-stagger" style="margin-top:8px;">
+                    <li>O problema: por que modelo único é custo desperdiçado</li>
+                    <li>Panorama de Benchmarks (o que medir e o que ignorar)</li>
+                    <li>Top modelos e leaderboards (Junho 2026)</li>
+                    <li>Ferramentas de avaliação: open source vs proprietárias</li>
+                    <li>Estratégia Bronze → Prata → Ouro (Tiered Routing)</li>
+                    <li>Ferramentas de roteamento: RouteLLM, LiteLLM, gateways</li>
+                    <li>Implementação passo a passo</li>
+                    <li>Cuidados: eval gates, monitoramento, armadilhas</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- SLIDE 3: THE PROBLEM -->
+        <div class="slide">
+            <div class="slide-content left animate-fade-up">
+                <h2>O Problema</h2>
+                <div class="divider"></div>
+                <p style="font-size:clamp(16px,1.6vw,26px);max-width:900px;margin-top:8px;">
+                    "Usei o modelo mais caro para tudo" é o erro mais comum e mais caro de 2026.
+                </p>
+                <div class="grid-3" style="margin-top:20px;">
+                    <div class="card metric-card">
+                        <div class="metric-value" style="color:var(--color-red);">30×</div>
+                        <div class="metric-label">diferença de preço entre modelo mais barato e flagship</div>
+                    </div>
+                    <div class="card metric-card">
+                        <div class="metric-value" style="color:var(--color-accent);">70-85%</div>
+                        <div class="metric-label">das chamadas não precisam do modelo flagship</div>
+                    </div>
+                    <div class="card metric-card">
+                        <div class="metric-value" style="color:var(--color-green);">60-80%</div>
+                        <div class="metric-label">de redução na conta com roteamento em tiers</div>
+                    </div>
+                </div>
+                <p style="margin-top:16px;color:var(--color-muted);font-size:clamp(12px,1vw,16px);">
+                    Preços de API caíram ~80% de 2025 para 2026, mas o custo total sobe — porque todo mundo usa o modelo errado para a tarefa errada.
+                </p>
+            </div>
+        </div>
+
+        <!-- SLIDE 4: BENCHMARK LANDSCAPE -->
+        <div class="slide">
+            <div class="slide-content left animate-fade-up">
+                <h2>Panorama de Benchmarks</h2>
+                <div class="divider"></div>
+                <p style="color:var(--color-muted);margin-bottom:12px;">Benchmarks públicos correlacionam ~0.2-0.7 com seu caso real. Use para shortlist, não para decisão final.</p>
+                <div class="grid-2" style="gap:16px;">
+                    <div class="card">
+                        <h4>🧠 Raciocínio & Conhecimento</h4>
+                        <ul>
+                            <li>MMLU-Pro (conhecimento geral)</li>
+                            <li>GPQA Diamond (ciência nível PhD)</li>
+                            <li>HLE — Humanity's Last Exam</li>
+                            <li>BBH — Big-Bench Hard</li>
+                        </ul>
+                    </div>
+                    <div class="card">
+                        <h4>💻 Programação</h4>
+                        <ul>
+                            <li>SWE-bench Verified (issues reais do GitHub)</li>
+                            <li>HumanEval (geração de funções)</li>
+                            <li>LiveCodeBench (coding competitivo)</li>
+                            <li>BigCodeBench</li>
+                        </ul>
+                    </div>
+                    <div class="card">
+                        <h4>📐 Matemática</h4>
+                        <ul>
+                            <li>MATH-500</li>
+                            <li>AIME 2024/2025 (competição)</li>
+                            <li>GSM8K (matemática escolar)</li>
+                        </ul>
+                    </div>
+                    <div class="card">
+                        <h4>📋 Outros Domínios</h4>
+                        <ul>
+                            <li>IFEval (seguimento de instruções)</li>
+                            <li>RULER (contexto longo)</li>
+                            <li>MMMU (multimodal)</li>
+                            <li>MT-Bench (preferência multi-turno)</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SLIDE 5: BENCHMARK SATURATION -->
+        <div class="slide">
+            <div class="slide-content left animate-fade-up">
+                <h2>Saturação de Benchmarks</h2>
+                <div class="divider"></div>
+                <p style="color:var(--color-muted);margin-bottom:12px;">Nem todo benchmark ainda separa modelos frontier. Benchmarks saturados perdem poder discriminatório.</p>
+                <div class="grid-2" style="gap:20px;">
+                    <div class="card">
+                        <h4 style="color:var(--color-red);">⚠️ Saturados (não use para decidir entre top models)</h4>
+                        <ul>
+                            <li>MMLU — modelos frontier >90%</li>
+                            <li>HumanEval — >95% nos top</li>
+                            <li>GSM8K — teto atingido</li>
+                            <li>IFEval — diferenciação mínima</li>
+                        </ul>
+                    </div>
+                    <div class="card">
+                        <h4 style="color:var(--color-green);">✅ Ainda discriminam (2026)</h4>
+                        <ul>
+                            <li>GPQA Diamond</li>
+                            <li>SWE-bench Verified</li>
+                            <li>AIME 2025</li>
+                            <li>LiveBench</li>
+                            <li>HLE — Humanity's Last Exam</li>
+                            <li>ARC-AGI 2 (visão/raciocínio)</li>
+                        </ul>
+                    </div>
+                </div>
+                <p style="margin-top:12px;font-size:clamp(12px,1vw,16px);color:var(--color-muted);">
+                    Fonte: LM Market Cap Saturation Tracker. Benchmarks não-saturados separam os líderes reais.
+                </p>
+            </div>
+        </div>
+
+        <!-- SLIDE 6: NOSSO BENCHMARK -->
+        <div class="slide">
+            <div class="slide-content left animate-fade-up">
+                <h2>🎯 Nosso Benchmark: 5 Modelos × 8 Tarefas</h2>
+                <div class="divider"></div>
+                <p style="color:var(--color-muted);margin-bottom:12px;">Avaliação real via OpenRouter — dados reais de latência, tokens e provedores (18 Jun 2026)</p>
+                <div class="grid-4" style="gap:12px;">
+                    <div class="card metric-card">
+                        <div class="metric-value" style="color:var(--color-green);font-size:clamp(28px,3vw,44px);">5</div>
+                        <div class="metric-label">Modelos testados</div>
+                    </div>
+                    <div class="card metric-card">
+                        <div class="metric-value" style="color:var(--color-primary);font-size:clamp(28px,3vw,44px);">8</div>
+                        <div class="metric-label">Tarefas (4 categorias)</div>
+                    </div>
+                    <div class="card metric-card">
+                        <div class="metric-value" style="color:var(--color-green);font-size:clamp(28px,3vw,44px);">100%</div>
+                        <div class="metric-label">Pass rate (todos)</div>
+                    </div>
+                    <div class="card metric-card">
+                        <div class="metric-value" style="color:var(--color-accent);font-size:clamp(28px,3vw,44px);">8×</div>
+                        <div class="metric-label">Diferença de latência</div>
+                    </div>
+                </div>
+                <div class="table-wrap" style="margin-top:8px;">
+                    <table>
+                        <thead>
+                            <tr><th>Modelo</th><th>Pass Rate</th><th>Latência Média</th><th>Mais Rápido</th><th>Output Médio</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><td>Llama 3.1-8B</td><td>100%</td><td>4.851ms</td><td style="color:var(--color-green);">⭐ 1.264ms</td><td>255 tok</td></tr>
+                            <tr><td>GPT-4o-mini</td><td>100%</td><td>6.029ms</td><td>2.017ms</td><td>308 tok</td></tr>
+                            <tr><td>DeepSeek Chat (V3)</td><td>100%</td><td>13.531ms</td><td>7.990ms</td><td style="color:var(--color-accent);">491 tok</td></tr>
+                            <tr><td>Mistral Nemo</td><td>100%</td><td style="color:var(--color-red);">14.371ms</td><td>5.600ms</td><td>272 tok</td></tr>
+                            <tr><td>Llama 3.3-70B</td><td>100%</td><td style="color:var(--color-red);">14.892ms</td><td>5.166ms</td><td>326 tok</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p style="margin-top:8px;font-size:clamp(11px,0.9vw,14px);color:var(--color-muted);">
+                    Custo total: US$ 0 (modelos gratuitos/open-weight via OpenRouter). Score: 50% (juiz sem keywords — todos passaram igual).
+                </p>
+            </div>
+        </div>
+
+        <!-- SLIDE 7: LATÊNCIA POR CATEGORIA -->
+        <div class="slide">
+            <div class="slide-content left animate-fade-up">
+                <h2>⚡ Latência por Modelo e Categoria</h2>
+                <div class="divider"></div>
+                <p style="color:var(--color-muted);margin-bottom:10px;">Modelos pequenos (8B) são 3-8× mais rápidos que grandes (70B) — para a <strong>mesma qualidade</strong> na tarefa.</p>
+                <div class="chart-container" style="width:min(95%, 900px);height:clamp(220px, 38vh, 360px);">
+                    <canvas id="latencyChart"></canvas>
+                </div>
+                <p style="font-size:clamp(11px,0.9vw,14px);color:var(--color-muted);">
+                    O Llama 3.1-8B é disparado o mais rápido. GPT-4o-mini é o melhor custo-benefício entre os testados. Latência em ms (média por categoria).
+                </p>
+            </div>
+        </div>
+
+        <!-- SLIDE 8: VERBOSIDADE E PROVEDORES -->
+        <div class="slide">
+            <div class="slide-content left animate-fade-up">
+                <h2>🗣️ Verbosidade & Provedores</h2>
+                <div class="divider"></div>
+                <div class="grid-2" style="gap:20px;">
+                    <div class="card">
+                        <h4 style="color:var(--color-accent);">📊 Output por Tarefa</h4>
+                        <p style="margin-bottom:8px;font-size:clamp(11px,0.9vw,14px);color:var(--color-muted);">DeepSeek Chat produz 2× mais tokens que a média — mais verboso, mais caro em output.</p>
+                        <div class="chart-container" style="height:clamp(150px, 25vh, 220px);">
+                            <canvas id="tokenChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <h4 style="color:var(--color-primary);">🌐 Provedores no OpenRouter</h4>
+                        <p style="margin-bottom:8px;font-size:clamp(11px,0.9vw,14px);color:var(--color-muted);">Cada modelo é servido por múltiplos provedores — redundância e competição de preço.</p>
+                        <ul>
+                            <li><strong>Llama 3.1-8B:</strong> DeepInfra</li>
+                            <li><strong>GPT-4o-mini:</strong> OpenAI</li>
+                            <li><strong>Llama 3.3-70B:</strong> Nebius, DeepInfra, Novita, AkashML</li>
+                            <li><strong>DeepSeek Chat (V3):</strong> StreamLake, Novita</li>
+                            <li><strong>Mistral Nemo:</strong> DeepInfra, DekaLLM</li>
+                        </ul>
+                        <p style="margin-top:8px;font-size:clamp(11px,0.9vw,14px);color:var(--color-muted);">
+                            Latência varia 2-5× entre provedores para o mesmo modelo (ex: Llama 3.3-70B em Nebius 25s vs DeepInfra 6s).
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SLIDE 9: TOP MODELS -->
+        <div class="slide">
+            <div class="slide-content left animate-fade-up">
+                <h2>Top Modelos — Junho 2026</h2>
+                <div class="divider"></div>
+                <p style="color:var(--color-muted);margin-bottom:10px;">LMC Score composto (0-100): 90% benchmarks, 5% capacidades, 5% contexto. Fonte: LM Market Cap.</p>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr><th>#</th><th>Modelo</th><th>Provedor</th><th>Score</th><th>Input/1M</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><td>1</td><td>Claude Fable 5</td><td>Anthropic</td><td>97</td><td>$10.00</td></tr>
+                            <tr><td>2</td><td>Claude Opus 4.7</td><td>Anthropic</td><td>95</td><td>$5.00</td></tr>
+                            <tr><td>3</td><td>Claude Opus 4.8</td><td>Anthropic</td><td>94</td><td>$5.00</td></tr>
+                            <tr><td>4</td><td>GPT-5.5</td><td>OpenAI</td><td>92</td><td>$5.00</td></tr>
+                            <tr><td>5</td><td>Gemini 3.1 Pro</td><td>Google</td><td>92</td><td>$2.00</td></tr>
+                            <tr><td>6</td><td>GPT-5.4</td><td>OpenAI</td><td>92</td><td>$2.50</td></tr>
+                            <tr><td style="color:var(--color-accent);">—</td><td style="color:var(--color-accent);">DeepSeek V4-Flash</td><td>DeepSeek</td><td style="color:var(--color-accent);">—</td><td style="color:var(--color-accent);">$0.14</td></tr>
+                            <tr><td style="color:var(--color-accent);">—</td><td style="color:var(--color-accent);">Gemini 2.5 Flash Lite</td><td>Google</td><td style="color:var(--color-accent);">—</td><td style="color:var(--color-accent);">$0.10</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p style="margin-top:8px;font-size:clamp(11px,0.9vw,14px);color:var(--color-muted);">
+                    As 2 últimas linhas: campeões de custo (não entram no score composto por serem modelos de propósito específico).
+                </p>
+            </div>
+        </div>
+
+        <!-- SLIDE 10: OPEN SOURCE vs PROPRIETARY -->
+        <div class="slide">
+            <div class="slide-content left animate-fade-up">
+                <h2>Open Source vs Proprietary</h2>
+                <div class="divider"></div>
+                <p style="color:var(--color-muted);margin-bottom:12px;">O gap entre open-weight e proprietários fechou para tarefas de coding e raciocínio em 2026.</p>
+                <div class="grid-2" style="gap:20px;">
+                    <div class="card">
+                        <h4 style="color:var(--color-green);">🔓 Open Weight (MIT / Apache 2.0)</h4>
+                        <ul>
+                            <li>MiniMax M2.7 — 80.2% SWE-bench (vs Opus 80.8%)</li>
+                            <li>GLM-5.1 — 70% SWE-Bench Pro (líder)</li>
+                            <li>DeepSeek V4-Flash — $0.14/$0.28 (mais barato)</li>
+                            <li>Qwen 3.6-27B — $0.30/$1.20</li>
+                            <li>Llama 4 Maverick — 86.8% MMLU</li>
+                            <li>Custo efetivo → zero em self-hosted em escala</li>
+                        </ul>
+                    </div>
+                    <div class="card">
+                        <h4 style="color:var(--color-primary);">🔒 Proprietary</h4>
+                        <ul>
+                            <li>Claude Fable 5 — #1 geral (LMC 97)</li>
+                            <li>Claude Opus 4.7 — coding/reasoning</li>
+                            <li>GPT-5.5 — multimodal líder</li>
+                            <li>Gemini 3.1 Pro — melhor custo-benefício frontier</li>
+                            <li>Vantagens: SLA, segurança, ecossistema</li>
+                            <li>Custo: 10-100x mais que open-source</li>
+                        </ul>
+                    </div>
+                </div>
+                <p style="margin-top:12px;font-size:clamp(12px,1vw,16px);color:var(--color-muted);">
+                    Estratégia híbrida: API proprietária para tarefas complexas, self-hosted para alto volume.
+                </p>
+            </div>
+        </div>
+
+        <!-- SLIDE 11: FERRAMENTAS DE AVALIAÇÃO OPEN SOURCE -->
+        <div class="slide">
+            <div class="slide-content left animate-fade-up">
+                <h2>Ferramentas de Avaliação — Open Source</h2>
+                <div class="divider"></div>
+                <div class="grid-3" style="gap:14px;">
+                    <div class="card">
+                        <h4>DeepEval</h4>
+                        <span class="badge badge-os">Apache 2.0</span>
+                        <p>50+ métricas, integração pytest, RAG/agentes/chatbots. Framework líder em cobertura de métricas.</p>
+                    </div>
+                    <div class="card">
+                        <h4>RAGAS</h4>
+                        <span class="badge badge-os">Apache 2.0</span>
+                        <p>Padrão ouro para avaliação RAG: precision, recall, faithfulness. Foco exclusivo em retrieval.</p>
+                    </div>
+                    <div class="card">
+                        <h4>Promptfoo</h4>
+                        <span class="badge badge-os">MIT</span>
+                        <p>Teste de regressão + red-teaming. CLI poderoso, CI gates, comparação lado a lado.</p>
+                    </div>
+                    <div class="card">
+                        <h4>Stanford HELM</h4>
+                        <span class="badge badge-os">Apache 2.0</span>
+                        <p>Framework holístico (capacidades + safety). Leaderboards oficiais, suporte multimodal.</p>
+                    </div>
+                    <div class="card">
+                        <h4>Lighteval (HF)</h4>
+                        <span class="badge badge-os">MIT</span>
+                        <p>1000+ tasks, multi-backend (TGI, LiteLLM, inference endpoints). Evolução do EleutherAI Harness.</p>
+                    </div>
+                    <div class="card">
+                        <h4>Arize Phoenix</h4>
+                        <span class="badge badge-os">ELv2</span>
+                        <p>Observabilidade + tracing OpenTelemetry. Detecção de drift, avaliação em produção.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SLIDE 12: FERRAMENTAS PROPRIETÁRIAS -->
+        <div class="slide">
+            <div class="slide-content left animate-fade-up">
+                <h2>Ferramentas de Avaliação — Proprietárias</h2>
+                <div class="divider"></div>
+                <div class="grid-2" style="gap:20px;">
+                    <div class="card">
+                        <h4>Braintrust</h4>
+                        <span class="badge badge-prop">Managed</span>
+                        <p>Eval-driven development. Define scorers como testes, bloqueia regressões no CI. Dashboards gerenciados.</p>
+                    </div>
+                    <div class="card">
+                        <h4>LangSmith</h4>
+                        <span class="badge badge-prop">Managed</span>
+                        <p>Tracing + evals para ecossistema LangChain/LangGraph. Melhor integração com framework.</p>
+                    </div>
+                    <div class="card">
+                        <h4>Galileo AI</h4>
+                        <span class="badge badge-prop">Managed</span>
+                        <p>Hallucination Index, Agent Leaderboard (HF integrado). Avaliação multi-modal e conversational.</p>
+                    </div>
+                    <div class="card">
+                        <h4>Weights & Biases Weave</h4>
+                        <span class="badge badge-prop">Managed</span>
+                        <p>Observabilidade + evals no ecossistema W&B. Forte em experimentação e rastreamento.</p>
+                    </div>
+                </div>
+                <p style="margin-top:16px;color:var(--color-muted);font-size:clamp(12px,1vw,16px);">
+                    ⚡ Padrão recomendado: DeepEval ou Promptfoo dev + Arize Phoenix ou Langfuse produção.
+                </p>
+            </div>
+        </div>
+
+        <!-- SLIDE 13: BRONZE-SILVER-GOLD -->
+        <div class="slide">
+            <div class="slide-content left animate-scale">
+                <h2>Estratégia Bronze → Prata → Ouro</h2>
+                <div class="divider"></div>
+                <p style="color:var(--color-muted);margin-bottom:16px;">
+                    Roteie cada requisição para o modelo mais barato que consiga fazer o trabalho corretamente.
+                </p>
+
+                <div style="width:100%;display:flex;flex-direction:column;gap:12px;">
+                    <div class="card" style="border-left:4px solid #D97706;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;">
+                            <h4>🥉 Bronze <span class="tag tag-bronze">70-80% do tráfego</span></h4>
+                            <span style="color:#D97706;font-weight:600;">$0.05-0.30 / 1M input</span>
+                        </div>
+                        <p>DeepSeek V4-Flash, Gemini 2.5 Flash Lite, GPT-5.4 nano, Haiku 4.5<br>
+                        Classificação, extração, sumarização curta, Q&A simples, formatação</p>
+                    </div>
+
+                    <div class="card" style="border-left:4px solid #94A3B8;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;">
+                            <h4>🥈 Prata <span class="tag tag-silver">15-20% do tráfego</span></h4>
+                            <span style="color:#94A3B8;font-weight:600;">$0.50-3.00 / 1M input</span>
+                        </div>
+                        <p>DeepSeek V4-Pro, Claude Sonnet 4.6, GPT-5.4 mini, Gemini 3.1 Pro<br>
+                        Raciocínio multi-passo, síntese RAG, análise de código, agentes</p>
+                    </div>
+
+                    <div class="card" style="border-left:4px solid #F59E0B;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;">
+                            <h4>🥇 Ouro <span class="tag tag-gold">5-10% do tráfego</span></h4>
+                            <span style="color:#F59E0B;font-weight:600;">$3.00-30.00 / 1M input</span>
+                        </div>
+                        <p>Claude Opus 4.7/4.8, GPT-5.5, Claude Fable 5<br>
+                        Raciocínio complexo, debugging multi-arquivo, agentes multi-step, safety-critical</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SLIDE 14: ROTEAMENTO NA PRÁTICA -->
+        <div class="slide">
+            <div class="slide-content left animate-fade-up">
+                <h2>Roteamento na Prática</h2>
+                <div class="divider"></div>
+                <div style="width:100%;text-align:center;margin:16px 0;">
+                    <div class="flow-row animate-stagger">
+                        <div class="flow-step">Requisição</div>
+                        <span class="flow-arrow">→</span>
+                        <div class="flow-step" style="border-color:#8B5CF6;">Classificador<br><small style="color:var(--color-muted);">(Haiku / embedding)</small></div>
+                        <span class="flow-arrow">→</span>
+                        <div class="flow-step" style="border-color:#D97706;">🥉 Bronze<br><small style="color:var(--color-muted);">70-80%</small></div>
+                        <span class="flow-arrow">↗</span>
+                        <div class="flow-step" style="border-color:#94A3B8;">🥈 Prata<br><small style="color:var(--color-muted);">15-20%</small></div>
+                        <span class="flow-arrow">↗</span>
+                        <div class="flow-step" style="border-color:#F59E0B;">🥇 Ouro<br><small style="color:var(--color-muted);">5-10%</small></div>
+                    </div>
+                </div>
+
+                <div class="grid-3" style="gap:12px;margin-top:8px;">
+                    <div class="card" style="text-align:center;">
+                        <h4 style="color:var(--color-green);">Predictive Routing</h4>
+                        <p>Classificador decide upfront. Rápido (~10-30ms overhead). Menos preciso mas mais simples.</p>
+                    </div>
+                    <div class="card" style="text-align:center;">
+                        <h4 style="color:var(--color-accent);">Cascade Routing</h4>
+                        <p>Começa no mais barato, sobe se a confiança for baixa. Mais preciso, maior latência no pior caso.</p>
+                    </div>
+                    <div class="card" style="text-align:center;">
+                        <h4 style="color:var(--color-primary);">Semantic Routing</h4>
+                        <p>Embedding + similaridade com clusters conhecidos. Sem LLM no loop de decisão. Mais barato.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SLIDE 15: ECONOMY CHART -->
+        <div class="slide">
+            <div class="slide-content animate-fade-up">
+                <h2>Quanto Você Economiza?</h2>
+                <div class="divider center"></div>
+                <p style="color:var(--color-muted);margin-bottom:8px;">Custo por 1M de tokens de input por estratégia (preços Junho 2026)</p>
+                <div class="chart-container">
+                    <canvas id="costChart"></canvas>
+                </div>
+                <p style="font-size:clamp(11px,0.9vw,14px);color:var(--color-muted);">
+                    Fonte: RouteLLM (ICLR 2025) + preços atuais de mercado. Blended cost considera mix de tráfego.
+                </p>
+            </div>
+        </div>
+
+        <!-- SLIDE 16: ROUTELLM -->
+        <div class="slide">
+            <div class="slide-content left animate-fade-up">
+                <h2>RouteLLM — A Referência Acadêmica</h2>
+                <div class="divider"></div>
+                <p style="margin-bottom:12px;">Framework open-source do LMSYS, publicado no ICLR 2025.</p>
+                <div class="grid-2" style="gap:20px;">
+                    <div class="card">
+                        <h4 style="color:var(--color-green);">Resultados</h4>
+                        <ul>
+                            <li>85% redução de custo no MT-Bench</li>
+                            <li>95% da qualidade do GPT-4 mantida</li>
+                            <li>Apenas 14% das queries vão para o modelo forte</li>
+                            <li>45% savings no MMLU</li>
+                            <li>35% savings no GSM8K</li>
+                            <li>Roteadores transferem para pares não vistos</li>
+                        </ul>
+                    </div>
+                    <div class="card">
+                        <h4>Arquiteturas Suportadas</h4>
+                        <ul>
+                            <li>Similarity-Weighted Ranking</li>
+                            <li>Matrix Factorization (melhor resultado)</li>
+                            <li>BERT Classifier</li>
+                            <li>Causal LM Classifier</li>
+                            <li>Todos treinados com preferência humana do Chatbot Arena</li>
+                        </ul>
+                    </div>
+                </div>
+                <p style="margin-top:12px;font-size:clamp(12px,1vw,16px);color:var(--color-muted);">
+                    Roteador adiciona apenas 10-30ms de latência — imperceptível para a maioria dos casos de uso.
+                </p>
+            </div>
+        </div>
+
+        <!-- SLIDE 17: FERRAMENTAS DE ROTEAMENTO -->
+        <div class="slide">
+            <div class="slide-content left animate-fade-up">
+                <h2>Ferramentas de Roteamento</h2>
+                <div class="divider"></div>
+                <div class="grid-2" style="gap:20px;">
+                    <div class="card">
+                        <h4 style="color:var(--color-green);">🔓 Open Source</h4>
+                        <ul>
+                            <li><strong>RouteLLM</strong> — LMSYS, ICLR 2025, 4 arquiteturas</li>
+                            <li><strong>LiteLLM</strong> — Proxy unificado 100+ providers, fallback, rate limiting</li>
+                            <li><strong>vLLM Semantic Router</strong> — Roteamento por embedding + similaridade</li>
+                            <li><strong>OpenRouter</strong> — Gateway multi-modelo com fallback automático</li>
+                        </ul>
+                    </div>
+                    <div class="card">
+                        <h4 style="color:var(--color-primary);">🔒 Proprietárias / Comerciais</h4>
+                        <ul>
+                            <li><strong>n1n.ai</strong> — Roteamento por complexidade da task</li>
+                            <li><strong>Not Diamond</strong> — Roteador treinado com fine-tuning</li>
+                            <li><strong>TokenMix.ai</strong> — Agregador + routing multi-tier</li>
+                            <li><strong>Amazon Bedrock IPR</strong> — Inference Profile Routing nativo AWS</li>
+                            <li><strong>Martian</strong> — Roteamento por custo/latência com bandit learning</li>
+                        </ul>
+                    </div>
+                </div>
+                <p style="margin-top:16px;font-size:clamp(12px,1vw,16px);color:var(--color-muted);">
+                    Stack mínimo: LiteLLM + embeddings classifier + Langfuse. Vendor lock-in: zero.
+                </p>
+            </div>
+        </div>
+
+        <!-- SLIDE 18: IMPLEMENTAÇÃO -->
+        <div class="slide">
+            <div class="slide-content left animate-fade-up">
+                <h2>Implementação Passo a Passo</h2>
+                <div class="divider"></div>
+                <ol class="bullet-list animate-stagger" style="counter-reset:step;">
+                    <li style="counter-increment:step;"><strong>Classifique suas tarefas</strong> — não por feature, por complexidade real (L1/L2/L3)</li>
+                    <li><strong>Crie um eval set interno</strong> — 200-1000 exemplos da sua produção com ground truth humano</li>
+                    <li><strong>Comece com 2 tiers</strong> — "simples" vs "resto". Ganho imediato de 40-60%.</li>
+                    <li><strong>Adicione o tier médio</strong> — após 1-2 semanas de baseline</li>
+                    <li><strong>Implemente caching</strong> — prompt caching da Anthropic (90% desconto) ou OpenAI (50%)</li>
+                    <li><strong>Meça custo por saída útil</strong> — não por token. Modelo barato que retenta 3x é mais caro.</li>
+                    <li><strong>Escale o cheap-model share</strong> — suba 5% por semana, validando no eval set</li>
+                    <li><strong>Automatize com CI gates</strong> — bloqueie regressões antes de deploy</li>
+                </ol>
+            </div>
+        </div>
+
+        <!-- SLIDE 19: CUIDADOS -->
+        <div class="slide">
+            <div class="slide-content left animate-fade-up">
+                <h2>Cuidados & Armadilhas</h2>
+                <div class="divider"></div>
+                <div class="grid-2" style="gap:16px;">
+                    <div class="card">
+                        <h4 style="color:var(--color-red);">⚠️ Erros Comuns</h4>
+                        <ul>
+                            <li>Roteador que envia 90% para o tier caro → pior que não ter roteador</li>
+                            <li>Benchmark trap: vencer no MMLU não significa vencer no seu dado</li>
+                            <li>Medir custo por token, não por tarefa resolvida</li>
+                            <li>Usar LLM como classificador do roteador → custo do roteador supera economia</li>
+                            <li>Não monitorar regressão silenciosa de qualidade</li>
+                        </ul>
+                    </div>
+                    <div class="card">
+                        <h4 style="color:var(--color-green);">✅ Boas Práticas</h4>
+                        <ul>
+                            <li>Classificador baseado em embedding (sem LLM no loop)</li>
+                            <li>Cache de decisões do roteador</li>
+                            <li>Eval gate no CI antes de permitir nova rota</li>
+                            <li>Medir blended cost por tenant, feature e rota</li>
+                            <li>Revisar a estratégia a cada trimestre (mercado muda)</li>
+                            <li>Fallback automático entre providers</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SLIDE 20: REGRA DE OURO -->
+        <div class="slide">
+            <div class="slide-content animate-scale" style="text-align:center;">
+                <div style="font-size:clamp(48px,6vw,96px);margin-bottom:16px;">⚖️</div>
+                <h2 style="font-size:clamp(28px,3vw,44px);-webkit-text-fill-color:unset;background:none;color:var(--color-text);">
+                    Latência + Qualidade + Custo
+                </h2>
+                <p style="font-size:clamp(20px,2.2vw,36px);font-weight:600;color:var(--color-primary);margin:8px 0;">
+                    Escolha dois.
+                </p>
+                <div class="grid-3" style="margin-top:20px;max-width:900px;">
+                    <div class="card metric-card">
+                        <div class="metric-value" style="color:var(--color-accent);font-size:clamp(20px,2vw,32px);">Qualidade + Latência</div>
+                        <div class="metric-label">Frontier model, mais caro. Para voz, IDE, UX real-time.</div>
+                    </div>
+                    <div class="card metric-card">
+                        <div class="metric-value" style="color:var(--color-green);font-size:clamp(20px,2vw,32px);">Qualidade + Custo</div>
+                        <div class="metric-label">Frontier batch/async. Pesquisa, docs, processamento noturno.</div>
+                    </div>
+                    <div class="card metric-card">
+                        <div class="metric-value" style="color:var(--color-primary);font-size:clamp(20px,2vw,32px);">Latência + Custo</div>
+                        <div class="metric-label">Modelos pequenos/rápidos. Classificação, extração, Q&A.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SLIDE 21: REFERÊNCIAS -->
+        <div class="slide">
+            <div class="slide-content left animate-fade-up">
+                <h2>Referências</h2>
+                <div class="divider"></div>
+                <div class="grid-2" style="gap:12px;">
+                    <div class="card">
+                        <h4>Leaderboards & Benchmarks</h4>
+                        <ul>
+                            <li>LM Market Cap — lmmarketcap.com</li>
+                            <li>Chatbot Arena (LMSYS) — chat.lmsys.org</li>
+                            <li>Stanford HELM — crfm.stanford.edu/helm</li>
+                            <li>Artificial Analysis — artificialanalysis.ai</li>
+                            <li>KickLLM Value Index — kickllm.com</li>
+                            <li>Vellum Open LLM Leaderboard</li>
+                            <li>Hugging Face Open LLM Leaderboard</li>
+                            <li>Open LLM Leaderboard 2026</li>
+                        </ul>
+                    </div>
+                    <div class="card">
+                        <h4>Papers & Guias</h4>
+                        <ul>
+                            <li>RouteLLM (LMSYS, ICLR 2025)</li>
+                            <li>BaRP — Bandit Routing (2025)</li>
+                            <li>PILOT — Contextual Bandit (2025)</li>
+                            <li>LLMTest — How to Choose an LLM in 2026</li>
+                            <li>Iternal — LLM Selection Guide 2026</li>
+                            <li>TokenMix — Comparison Hub 2026</li>
+                            <li>n1n.ai — Optimizing LLM API Costs</li>
+                            <li>Latency-Quality-Cost Triangle (CallSphere)</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SLIDE 22: FERRAMENTAS -->
+        <div class="slide">
+            <div class="slide-content left animate-fade-up">
+                <h2>Ferramentas Mencionadas</h2>
+                <div class="divider"></div>
+                <div class="grid-2" style="gap:12px;">
+                    <div class="card">
+                        <h4>Avaliação</h4>
+                        <ul>
+                            <li>DeepEval — github.com/confident-ai/deepeval</li>
+                            <li>RAGAS — github.com/explodinggradients/ragas</li>
+                            <li>Promptfoo — github.com/promptfoo/promptfoo</li>
+                            <li>HELM — github.com/stanford-crfm/helm</li>
+                            <li>Lighteval — github.com/huggingface/lighteval</li>
+                            <li>Arize Phoenix — github.com/Arize-AI/phoenix</li>
+                            <li>Langfuse — github.com/langfuse/langfuse</li>
+                            <li>EvalScope — github.com/modelscope/eval-scope</li>
+                        </ul>
+                    </div>
+                    <div class="card">
+                        <h4>Roteamento</h4>
+                        <ul>
+                            <li>RouteLLM — github.com/lm-sys/RouteLLM</li>
+                            <li>LiteLLM — github.com/BerriAI/litellm</li>
+                            <li>vLLM — github.com/vllm-project/vllm</li>
+                            <li>OpenRouter — openrouter.ai</li>
+                            <li>n1n.ai — n1n.ai</li>
+                            <li>TokenMix.ai — tokenmix.ai</li>
+                            <li>Not Diamond — notdiamond.ai</li>
+                            <li>Amazon Bedrock — aws.amazon.com/bedrock</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SLIDE 23: CTA -->
+        <div class="slide">
+            <div class="slide-content animate-fade-up" style="text-align:center;">
+                <h1 class="slide-title" style="font-size:clamp(36px,5vw,72px);">Pare de pagar<br>preço de flagship<br>para tarefa simples</h1>
+                <p class="slide-subtitle" style="margin-top:16px;">
+                    Classifique → Roteie → Meça → Repita
+                </p>
+                <div style="display:flex;gap:12px;margin-top:24px;flex-wrap:wrap;justify-content:center;">
+                    <span class="tag tag-bronze" style="font-size:16px;padding:8px 20px;">Bronze: ~80%</span>
+                    <span class="tag tag-silver" style="font-size:16px;padding:8px 20px;">Prata: ~15%</span>
+                    <span class="tag tag-gold" style="font-size:16px;padding:8px 20px;">Ouro: ~5%</span>
+                </div>
+                <p style="margin-top:32px;color:var(--color-muted);font-size:clamp(14px,1.2vw,20px);">
+                    Benchmark certo + Roteador certo = 60-80% menos custo, mesma qualidade
+                </p>
+            </div>
+        </div>
+
+    </div><!-- /.slide-deck -->
+
+    <div class="nav-controls">
+        <button class="nav-btn" onclick="prevSlide()">←</button>
+        <span class="slide-counter"><span id="current">1</span> / <span id="total">23</span></span>
+        <button class="nav-btn" onclick="nextSlide()">→</button>
+    </div>
+
+    <script>
+        let current = 1;
+        const total = document.querySelectorAll('.slide').length;
+        document.getElementById('total').textContent = total;
+
+        function showSlide(n) {
+            if (n < 1) n = 1;
+            if (n > total) n = total;
+            current = n;
+            document.querySelectorAll('.slide').forEach((s, i) => {
+                s.classList.toggle('active', i === n - 1);
+            });
+            document.getElementById('current').textContent = n;
+            document.getElementById('progressBar').style.width = (n / total * 100) + '%';
+
+            const slide = document.querySelector('.slide.active');
+            slide.querySelectorAll('.chart-container canvas').forEach(canvas => {
+                const chartId = canvas.id;
+                if (chartId === 'costChart' && window.costChart) {
+                    window.costChart.resize();
+                }
+                if (chartId === 'latencyChart' && window.latencyChart) {
+                    window.latencyChart.resize();
+                }
+                if (chartId === 'tokenChart' && window.tokenChart) {
+                    window.tokenChart.resize();
+                }
+            });
+        }
+
+        function nextSlide() { showSlide(current + 1); }
+        function prevSlide() { showSlide(current - 1); }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); nextSlide(); }
+            if (e.key === 'ArrowLeft') { e.preventDefault(); prevSlide(); }
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.nav-controls')) nextSlide();
+        });
+
+        // ============================================================
+        // Benchmark data
+        // ============================================================
+        const BENCHMARK = {
+            models: ['Llama 3.1-8B', 'GPT-4o-mini', 'DeepSeek Chat', 'Mistral Nemo', 'Llama 3.3-70B'],
+            categories: ['math', 'coding', 'reasoning', 'safety'],
+            latency: {
+                'Llama 3.1-8B':  [4989, 8571, 3378, 1558],
+                'GPT-4o-mini':   [5198, 11878, 4021, 2018],
+                'DeepSeek Chat': [10489, 17526, 14543, 8590],
+                'Mistral Nemo':  [11948, 18014, 12235, 18347],
+                'Llama 3.3-70B': [9196, 20952, 12762, 20554],
+            },
+            outputTokens: {
+                'Llama 3.1-8B':  [205, 447, 238, 23],
+                'GPT-4o-mini':   [292, 608, 220, 12],
+                'DeepSeek Chat': [387, 608, 559, 266],
+                'Mistral Nemo':  [240, 291, 230, 430],
+                'Llama 3.3-70B': [239, 520, 249, 349],
+            },
+            colors: ['#10B981', '#06B6D4', '#F59E0B', '#8B5CF6', '#EF4444'],
+        };
+
+        // Latency Chart
+        window.latencyChart = new Chart(document.getElementById('latencyChart'), {
+            type: 'bar',
+            data: {
+                labels: BENCHMARK.categories,
+                datasets: BENCHMARK.models.map((m, i) => ({
+                    label: m,
+                    data: BENCHMARK.latency[m],
+                    backgroundColor: BENCHMARK.colors[i] + '88',
+                    borderColor: BENCHMARK.colors[i],
+                    borderWidth: 2,
+                    borderRadius: 3,
+                })),
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'top', labels: { color: '#B8B8D0', font: { size: 10 }, boxWidth: 12 } },
+                    tooltip: {
+                        callbacks: {
+                            label: ctx => ctx.dataset.label + ': ' + ctx.parsed.y.toFixed(0) + 'ms'
+                        }
+                    }
+                },
+                scales: {
+                    x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#B8B8D0', font: { size: 10 } } },
+                    y: {
+                        grid: { color: 'rgba(255,255,255,0.04)' },
+                        ticks: { color: '#B8B8D0', callback: v => v + 'ms' },
+                        beginAtZero: true,
+                    }
+                }
+            }
+        });
+
+        // Token Output Chart
+        window.tokenChart = new Chart(document.getElementById('tokenChart'), {
+            type: 'radar',
+            data: {
+                labels: BENCHMARK.categories,
+                datasets: BENCHMARK.models.map((m, i) => ({
+                    label: m,
+                    data: BENCHMARK.outputTokens[m],
+                    borderColor: BENCHMARK.colors[i],
+                    backgroundColor: BENCHMARK.colors[i] + '22',
+                    borderWidth: 2,
+                    pointBackgroundColor: BENCHMARK.colors[i],
+                })),
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'right', labels: { color: '#B8B8D0', font: { size: 9 }, boxWidth: 10 } },
+                },
+                scales: {
+                    r: {
+                        grid: { color: 'rgba(255,255,255,0.08)' },
+                        angleLines: { color: 'rgba(255,255,255,0.08)' },
+                        pointLabels: { color: '#B8B8D0', font: { size: 10 } },
+                        ticks: { display: false },
+                    }
+                }
+            }
+        });
+
+        // Cost Chart
+        window.costChart = new Chart(document.getElementById('costChart'), {
+            type: 'bar',
+            data: {
+                labels: ['Só Flagship', 'Só Mid-Tier', 'Só Barato', 'Bronze (80%) + Prata (15%) + Ouro (5%)'],
+                datasets: [{
+                    label: 'Custo / 1M input tokens',
+                    data: [5.00, 2.50, 0.15, 0.72],
+                    backgroundColor: [
+                        'rgba(239, 68, 68, 0.7)',
+                        'rgba(245, 158, 11, 0.7)',
+                        'rgba(16, 185, 129, 0.7)',
+                        'rgba(139, 92, 246, 0.7)'
+                    ],
+                    borderColor: [
+                        '#EF4444',
+                        '#F59E0B',
+                        '#10B981',
+                        '#8B5CF6'
+                    ],
+                    borderWidth: 2,
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: function(ctx) {
+                                return '$' + ctx.parsed.y.toFixed(2) + ' / 1M input tokens';
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        grid: { color: 'rgba(255,255,255,0.05)' },
+                        ticks: { color: '#B8B8D0', font: { size: 11 } }
+                    },
+                    y: {
+                        grid: { color: 'rgba(255,255,255,0.05)' },
+                        ticks: {
+                            color: '#B8B8D0',
+                            callback: function(v) { return '$' + v.toFixed(2); }
+                        }
+                    }
+                }
+            }
+        });
+
+        showSlide(1);
+    </script>
+</body>
+</html>

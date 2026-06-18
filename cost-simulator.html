@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LLM Cost Simulator — Benchmark-Driven Selection</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --bg: #0B0B1A;
+            --surface: #12122A;
+            --card: rgba(255,255,255,0.04);
+            --border: rgba(255,255,255,0.08);
+            --text: #E2E8F0;
+            --muted: #6B7280;
+            --primary: #8B5CF6;
+            --secondary: #06B6D4;
+            --accent: #F59E0B;
+            --green: #10B981;
+            --red: #EF4444;
+            --bronze: #D97706;
+            --silver: #94A3B8;
+            --gold: #F59E0B;
+            --gradient: linear-gradient(135deg, #8B5CF6, #06B6D4);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', system-ui, sans-serif;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container { max-width: 1200px; margin: 0 auto; }
+
+        .header {
+            text-align: center;
+            padding: 32px 0 24px;
+        }
+
+        .header h1 {
+            font-size: clamp(28px, 4vw, 52px);
+            background: var(--gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-weight: 700;
+            font-family: 'Space Grotesk', 'Inter', sans-serif;
+        }
+
+        .header p {
+            color: var(--muted);
+            font-size: clamp(14px, 1.2vw, 18px);
+            margin-top: 8px;
+        }
+
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+        .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 20px;
+        }
+
+        .card-title {
+            font-size: clamp(13px, 1.1vw, 18px);
+            font-weight: 600;
+            margin-bottom: 12px;
+            font-family: 'Space Grotesk', sans-serif;
+        }
+
+        .card-subtitle {
+            font-size: clamp(11px, 0.9vw, 14px);
+            color: var(--muted);
+            margin-bottom: 16px;
+        }
+
+        label {
+            display: block;
+            font-size: clamp(11px, 0.9vw, 14px);
+            color: var(--muted);
+            margin-bottom: 4px;
+            font-weight: 500;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            height: 6px;
+            -webkit-appearance: none;
+            appearance: none;
+            background: rgba(255,255,255,0.1);
+            border-radius: 3px;
+            outline: none;
+            margin: 8px 0;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: var(--primary);
+            cursor: pointer;
+            border: 2px solid rgba(255,255,255,0.2);
+        }
+
+        .range-value {
+            font-size: clamp(16px, 1.3vw, 22px);
+            font-weight: 600;
+            color: var(--text);
+            font-family: 'Space Grotesk', sans-serif;
+        }
+
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 6px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.04);
+        }
+
+        .stat-row:last-child { border-bottom: none; }
+
+        .stat-label { color: var(--muted); font-size: clamp(11px, 0.9vw, 14px); }
+        .stat-value { font-weight: 600; font-size: clamp(12px, 1vw, 16px); }
+
+        .big-number {
+            font-size: clamp(32px, 3.5vw, 56px);
+            font-weight: 700;
+            font-family: 'Space Grotesk', sans-serif;
+        }
+
+        .text-green { color: var(--green); }
+        .text-red { color: var(--red); }
+        .text-accent { color: var(--accent); }
+        .text-primary { color: var(--primary); }
+        .text-secondary { color: var(--secondary); }
+        .text-muted { color: var(--muted); }
+
+        .category-btn {
+            padding: 12px 16px;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            background: var(--card);
+            color: var(--text);
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.2s;
+            font-size: clamp(12px, 1vw, 16px);
+        }
+
+        .category-btn:hover { border-color: var(--primary); background: rgba(139,92,246,0.1); }
+        .category-btn.active { border-color: var(--primary); background: rgba(139,92,246,0.15); box-shadow: 0 0 20px rgba(139,92,246,0.15); }
+        .category-btn .emoji { font-size: clamp(24px, 2vw, 36px); display: block; margin-bottom: 6px; }
+        .category-btn .name { font-weight: 600; }
+        .category-btn .desc { font-size: clamp(9px, 0.7vw, 12px); color: var(--muted); margin-top: 2px; }
+
+        .tier-bar {
+            display: flex;
+            height: 32px;
+            border-radius: 8px;
+            overflow: hidden;
+            margin: 8px 0;
+        }
+
+        .tier-bar .bronze { background: linear-gradient(90deg, #92400E, #D97706); }
+        .tier-bar .silver { background: linear-gradient(90deg, #475569, #94A3B8); }
+        .tier-bar .gold { background: linear-gradient(90deg, #B45309, #F59E0B); }
+
+        .tier-legend {
+            display: flex;
+            gap: 16px;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin: 8px 0;
+        }
+
+        .tier-legend span {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: clamp(11px, 0.8vw, 14px);
+        }
+
+        .tier-legend .dot {
+            width: 10px; height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .chart-container {
+            width: 100%;
+            height: clamp(200px, 35vh, 300px);
+            margin: 8px 0;
+        }
+
+        select {
+            width: 100%;
+            padding: 8px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text);
+            font-size: clamp(12px, 0.9vw, 15px);
+            outline: none;
+        }
+
+        select:focus { border-color: var(--primary); }
+
+        .preset-btn {
+            padding: 6px 14px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--card);
+            color: var(--muted);
+            cursor: pointer;
+            font-size: clamp(10px, 0.8vw, 13px);
+            transition: all 0.2s;
+        }
+
+        .preset-btn:hover { border-color: var(--primary); color: var(--text); }
+        .preset-btn.active { border-color: var(--primary); background: rgba(139,92,246,0.15); color: var(--text); }
+
+        .savings-badge {
+            display: inline-block;
+            padding: 4px 16px;
+            border-radius: 999px;
+            font-weight: 700;
+            font-size: clamp(18px, 2vw, 28px);
+            font-family: 'Space Grotesk', sans-serif;
+        }
+
+        @media (max-width: 768px) {
+            .grid-2, .grid-3 { grid-template-columns: 1fr; }
+            .grid-4 { grid-template-columns: repeat(2, 1fr); }
+            #categoryGrid { grid-template-columns: repeat(2, 1fr) !important; }
+            body { padding: 12px; }
+            .card { padding: 14px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+
+    <div class="header">
+        <h1>🧮 LLM Cost Simulator</h1>
+        <p>Compare custos entre estratégias: modelo único vs roteamento inteligente Bronze-Prata-Ouro</p>
+    </div>
+
+    <!-- Category Selection -->
+    <div class="card" style="margin-bottom:20px;">
+        <div class="card-title">1. Selecione a Categoria de Atividade</div>
+        <div class="card-subtitle">Cada categoria tem perfis de token, latência e complexidade diferentes</div>
+        <div class="grid-4" id="categoryGrid" style="grid-template-columns:repeat(5,1fr);">
+            <div class="category-btn active" data-category="chatbot">
+                <span class="emoji">💬</span>
+                <span class="name">Chatbot</span>
+                <span class="desc">Suporte, FAQ, atendimento</span>
+            </div>
+            <div class="category-btn" data-category="code-gen">
+                <span class="emoji">⌨️</span>
+                <span class="name">Geração de Código</span>
+                <span class="desc">Funções, refactor, debug</span>
+            </div>
+            <div class="category-btn" data-category="text-to-sql">
+                <span class="emoji">🗄️</span>
+                <span class="name">Text-to-SQL</span>
+                <span class="desc">Query generation, analytics</span>
+            </div>
+            <div class="category-btn" data-category="text-to-speech">
+                <span class="emoji">🔊</span>
+                <span class="name">Text-to-Speech</span>
+                <span class="desc">Áudio, narração, voz</span>
+            </div>
+            <div class="category-btn" data-category="speech-to-text">
+                <span class="emoji">🎙️</span>
+                <span class="name">Speech-to-Text</span>
+                <span class="desc">Transcrição, legendas</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid-2" style="margin-bottom:20px;">
+
+        <!-- Left Column: Configuration -->
+        <div>
+            <div class="card" style="margin-bottom:16px;">
+                <div class="card-title">2. Volume de Requisições</div>
+                <div class="card-subtitle">Estime o volume mensal da sua aplicação</div>
+                <div style="margin-bottom:16px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <label for="volumeSlider">Requisições / mês</label>
+                        <span class="range-value" id="volumeDisplay">1.000.000</span>
+                    </div>
+                    <input type="range" id="volumeSlider" min="10000" max="50000000" value="1000000" step="10000">
+                    <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);">
+                        <span>10K</span>
+                        <span>50M</span>
+                    </div>
+                </div>
+                <div class="preset-row" style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button class="preset-btn" data-volume="10000">10K</button>
+                    <button class="preset-btn" data-volume="100000">100K</button>
+                    <button class="preset-btn active" data-volume="1000000">1M</button>
+                    <button class="preset-btn" data-volume="10000000">10M</button>
+                    <button class="preset-btn" data-volume="50000000">50M</button>
+                </div>
+            </div>
+
+            <div class="card" style="margin-bottom:16px;">
+                <div class="card-title">3. Perfil de Tokens por Requisição</div>
+                <div class="card-subtitle" id="tokenProfileDesc">Médio para chatbot: 2K input · 500 output</div>
+                <div style="margin-bottom:12px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <label for="inputTokens">Input tokens (médio)</label>
+                        <span class="range-value" id="inputTokensDisplay">2.000</span>
+                    </div>
+                    <input type="range" id="inputTokens" min="100" max="32000" value="2000" step="100">
+                </div>
+                <div style="margin-bottom:12px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <label for="outputTokens">Output tokens (médio)</label>
+                        <span class="range-value" id="outputTokensDisplay">500</span>
+                    </div>
+                    <input type="range" id="outputTokens" min="50" max="16000" value="500" step="50">
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">4. Estratégia de Modelos</div>
+                <div class="card-subtitle">Comparação entre usar modelo único vs roteamento inteligente</div>
+
+                <div style="margin-bottom:16px;">
+                    <label>Modelo único (baseline)</label>
+                    <select id="singleModel">
+                        <option value="opus">Claude Opus 4.7 ($5/$25 por 1M tok)</option>
+                        <option value="gpt55">GPT-5.5 ($5/$30)</option>
+                        <option value="sonnet" selected>Claude Sonnet 4.6 ($3/$15)</option>
+                        <option value="gpt54">GPT-5.4 ($2.50/$15)</option>
+                        <option value="haiku">Claude Haiku 4.5 ($1/$5)</option>
+                        <option value="flash">Gemini 2.5 Flash ($0.15/$0.60)</option>
+                        <option value="deepseek">DeepSeek V4-Flash ($0.14/$0.28)</option>
+                    </select>
+                </div>
+
+                <div style="margin-bottom:8px;">
+                    <label>Roteamento inteligente (% para cada tier)</label>
+                </div>
+                <div style="display:flex;gap:12px;margin-bottom:6px;align-items:center;">
+                    <span style="color:var(--bronze);font-weight:600;font-size:13px;min-width:60px;">🥉 Bronze</span>
+                    <input type="range" id="bronzePct" min="0" max="95" value="70" style="flex:1;">
+                    <span class="range-value" id="bronzePctDisplay" style="font-size:14px;min-width:40px;text-align:right;">70%</span>
+                </div>
+                <div style="display:flex;gap:12px;margin-bottom:6px;align-items:center;">
+                    <span style="color:var(--silver);font-weight:600;font-size:13px;min-width:60px;">🥈 Prata</span>
+                    <input type="range" id="silverPct" min="0" max="95" value="20" style="flex:1;">
+                    <span class="range-value" id="silverPctDisplay" style="font-size:14px;min-width:40px;text-align:right;">20%</span>
+                </div>
+                <div style="display:flex;gap:12px;margin-bottom:6px;align-items:center;">
+                    <span style="color:var(--gold);font-weight:600;font-size:13px;min-width:60px;">🥇 Ouro</span>
+                    <input type="range" id="goldPct" min="0" max="95" value="10" style="flex:1;">
+                    <span class="range-value" id="goldPctDisplay" style="font-size:14px;min-width:40px;text-align:right;">10%</span>
+                </div>
+
+                <div class="tier-legend" style="margin-top:8px;">
+                    <span><span class="dot" style="background:var(--bronze);"></span> Bronze: Gemini Flash / DeepSeek V4-Flash</span>
+                    <span><span class="dot" style="background:var(--silver);"></span> Prata: Sonnet 4.6 / GPT-5.4 mini</span>
+                    <span><span class="dot" style="background:var(--gold);"></span> Ouro: Opus 4.7 / GPT-5.5</span>
+                </div>
+
+                <div class="preset-tiers" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+                    <button class="preset-btn active" data-tiers="70-20-10">📊 Balanceado 70/20/10</button>
+                    <button class="preset-btn" data-tiers="80-15-5">💰 Econômico 80/15/5</button>
+                    <button class="preset-btn" data-tiers="50-30-20">⚡ Qualidade 50/30/20</button>
+                    <button class="preset-btn" data-tiers="90-8-2">🪙 Máxima economia 90/8/2</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column: Results -->
+        <div>
+            <div class="card" style="margin-bottom:16px;">
+                <div class="card-title">📊 Comparação de Custos Mensais</div>
+                <div class="chart-container">
+                    <canvas id="costChart"></canvas>
+                </div>
+
+                <div class="grid-2" style="gap:12px;margin-top:12px;">
+                    <div class="card" style="text-align:center;padding:16px;background:rgba(239,68,68,0.06);border-color:rgba(239,68,68,0.15);">
+                        <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">Modelo Único</div>
+                        <div class="big-number text-red" id="singleCost">$0</div>
+                        <div style="font-size:11px;color:var(--muted);" id="singleModelName">Sonnet 4.6</div>
+                    </div>
+                    <div class="card" style="text-align:center;padding:16px;background:rgba(16,185,129,0.06);border-color:rgba(16,185,129,0.15);">
+                        <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">Roteamento Inteligente</div>
+                        <div class="big-number text-green" id="routedCost">$0</div>
+                        <div style="font-size:11px;color:var(--muted);" id="tierSummary">70% Bronze · 20% Prata · 10% Ouro</div>
+                    </div>
+                </div>
+
+                <div style="text-align:center;margin-top:16px;padding:16px;background:rgba(16,185,129,0.04);border-radius:12px;border:1px solid rgba(16,185,129,0.1);">
+                    <div style="font-size:13px;color:var(--muted);margin-bottom:4px;">Economia Mensal</div>
+                    <span class="savings-badge text-green" id="savingsBadge">—</span>
+                    <div style="font-size:13px;color:var(--muted);margin-top:4px;" id="savingsDetail">—</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">📋 Detalhamento por Tier</div>
+                <div style="margin-bottom:8px;">
+                    <div class="stat-row">
+                        <span class="stat-label">🥉 Bronze</span>
+                        <span class="stat-value" id="bronzeDetail">70% · $0</span>
+                    </div>
+                    <div class="stat-row">
+                        <span class="stat-label">🥈 Prata</span>
+                        <span class="stat-value" id="silverDetail">20% · $0</span>
+                    </div>
+                    <div class="stat-row">
+                        <span class="stat-label">🥇 Ouro</span>
+                        <span class="stat-value" id="goldDetail">10% · $0</span>
+                    </div>
+                    <div class="stat-row" style="border-top:1px solid rgba(255,255,255,0.1);padding-top:8px;margin-top:4px;">
+                        <span class="stat-label">📊 Total roteado</span>
+                        <span class="stat-value" id="totalRoutedDetail">$0</span>
+                    </div>
+                    <div class="stat-row">
+                        <span class="stat-label">📊 Modelo único</span>
+                        <span class="stat-value" id="singleDetail">$0</span>
+                    </div>
+                </div>
+
+                <div style="margin-top:12px;">
+                    <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+                        <span style="font-size:12px;color:var(--muted);">Distribuição de requisições</span>
+                    </div>
+                    <div class="tier-bar">
+                        <div class="bronze" id="bronzeBar" style="width:70%;"></div>
+                        <div class="silver" id="silverBar" style="width:20%;"></div>
+                        <div class="gold" id="goldBar" style="width:10%;"></div>
+                    </div>
+                </div>
+
+                <div style="margin-top:16px;">
+                    <div class="card-title" style="font-size:13px;">📈 Custo Anual Projetado</div>
+                    <div class="grid-2" style="gap:12px;">
+                        <div style="text-align:center;">
+                            <div style="font-size:11px;color:var(--muted);">Modelo único</div>
+                            <div class="stat-value text-red" id="annualSingle">$0</div>
+                        </div>
+                        <div style="text-align:center;">
+                            <div style="font-size:11px;color:var(--muted);">Roteamento</div>
+                            <div class="stat-value text-green" id="annualRouted">$0</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Category Details Table -->
+    <div class="card" style="margin-bottom:20px;">
+        <div class="card-title">📖 Perfis de Atividade por Categoria</div>
+        <div class="card-subtitle">Valores médios utilizados no simulador</div>
+        <div style="overflow-x:auto;">
+            <table style="width:100%;border-collapse:collapse;font-size:clamp(11px,0.9vw,15px);">
+                <thead>
+                    <tr style="background:rgba(139,92,246,0.1);">
+                        <th style="padding:10px 14px;text-align:left;font-weight:600;">Categoria</th>
+                        <th style="padding:10px 14px;text-align:right;">Input (tok)</th>
+                        <th style="padding:10px 14px;text-align:right;">Output (tok)</th>
+                        <th style="padding:10px 14px;text-align:right;">Latência esperada</th>
+                        <th style="padding:10px 14px;text-align:right;">Complexidade</th>
+                        <th style="padding:10px 14px;text-align:right;">Tier recomendado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td style="padding:8px 14px;border-bottom:1px solid rgba(255,255,255,0.04);">💬 Chatbot</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">2K</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">500</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">&lt; 1s</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">Baixa</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">Bronze</td></tr>
+                    <tr><td style="padding:8px 14px;border-bottom:1px solid rgba(255,255,255,0.04);">⌨️ Geração de Código</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">3K</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">1.2K</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">2-5s</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">Média-Alta</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">Prata / Ouro</td></tr>
+                    <tr><td style="padding:8px 14px;border-bottom:1px solid rgba(255,255,255,0.04);">🗄️ Text-to-SQL</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">4K</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">800</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">2-5s</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">Média</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">Prata</td></tr>
+                    <tr><td style="padding:8px 14px;border-bottom:1px solid rgba(255,255,255,0.04);">🔊 Text-to-Speech</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">1K</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">—</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">1-3s</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">Baixa</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">Bronze (API dedicada)</td></tr>
+                    <tr><td style="padding:8px 14px;border-bottom:1px solid rgba(255,255,255,0.04);">🎙️ Speech-to-Text</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">—</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">500</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">3-10s</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">Média</td><td style="padding:8px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,0.04);">Bronze (API dedicada)</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div style="text-align:center;padding:20px;color:var(--muted);font-size:13px;">
+        Preços baseados em valores de mercado de Junho 2026. TTS e STX usam APIs especializadas (OpenAI TTS, Whisper, etc).
+        O simulador considera apenas custo de inferência LLM, excluindo armazenamento, rede e infraestrutura.
+    </div>
+
+</div>
+
+<script>
+// ============================================================
+// Pricing data
+// ============================================================
+const PRICING = {
+    // single model options
+    single: {
+        opus:    { name: "Claude Opus 4.7",    input: 5.00,  output: 25.00 },
+        gpt55:   { name: "GPT-5.5",            input: 5.00,  output: 30.00 },
+        sonnet:  { name: "Claude Sonnet 4.6",  input: 3.00,  output: 15.00 },
+        gpt54:   { name: "GPT-5.4",            input: 2.50,  output: 15.00 },
+        haiku:   { name: "Claude Haiku 4.5",   input: 1.00,  output: 5.00 },
+        flash:   { name: "Gemini 2.5 Flash",   input: 0.15,  output: 0.60 },
+        deepseek:{ name: "DeepSeek V4-Flash",  input: 0.14,  output: 0.28 },
+    },
+    // tiers for routing
+    tier: {
+        bronze: { name: "Bronze", input: 0.15,  output: 0.60 },   // Gemini Flash
+        silver: { name: "Prata",  input: 3.00,  output: 15.00 },  // Sonnet 4.6
+        gold:   { name: "Ouro",   input: 5.00,  output: 25.00 },  // Opus 4.7
+    },
+    // TTS/STT pricing (per minute)
+    tts:  { costPerMin: 0.015 },
+    stt:  { costPerMin: 0.006 },
+};
+
+// Category profiles
+const CATEGORIES = {
+    chatbot:     { input: 2000, output: 500,  desc: "Médio para chatbot: 2K input · 500 output" },
+    "code-gen":  { input: 3000, output: 1200, desc: "Geração de código: 3K input · 1.2K output" },
+    "text-to-sql": { input: 4000, output: 800,  desc: "Schema + query: 4K input · 800 output" },
+    "text-to-speech": { input: 1000, output: 0, desc: "Texto curto: 1K input · saída em áudio" },
+    "speech-to-text": { input: 0, output: 500,  desc: "Áudio processado externamente, 500 tok legenda" },
+};
+
+// ============================================================
+// Chart instance
+// ============================================================
+let costChart = null;
+
+function initChart() {
+    const ctx = document.getElementById('costChart').getContext('2d');
+    costChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: ['Modelo Único', 'Roteamento Inteligente'],
+            datasets: [{
+                label: 'Custo mensal',
+                data: [0, 0],
+                backgroundColor: ['rgba(239, 68, 68, 0.7)', 'rgba(16, 185, 129, 0.7)'],
+                borderColor: ['#EF4444', '#10B981'],
+                borderWidth: 2,
+                borderRadius: 6,
+                barPercentage: 0.6,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: ctx => '$' + ctx.parsed.y.toLocaleString('pt-BR', {minimumFractionDigits:2})
+                    }
+                }
+            },
+            scales: {
+                x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#B8B8D0' } },
+                y: {
+                    grid: { color: 'rgba(255,255,255,0.04)' },
+                    ticks: {
+                        color: '#B8B8D0',
+                        callback: v => '$' + v.toLocaleString('pt-BR')
+                    }
+                }
+            }
+        }
+    });
+}
+
+// ============================================================
+// Cost calculation
+// ============================================================
+function calcCost(modelKey, inputTok, outputTok, volume) {
+    const p = PRICING.single[modelKey];
+    if (!p) return 0;
+    const inputM = (inputTok / 1_000_000) * volume;
+    const outputM = (outputTok / 1_000_000) * volume;
+    return (inputM * p.input) + (outputM * p.output);
+}
+
+function calcTierCost(tierKey, inputTok, outputTok, volume) {
+    const p = PRICING.tier[tierKey];
+    const inputM = (inputTok / 1_000_000) * volume;
+    const outputM = (outputTok / 1_000_000) * volume;
+    return (inputM * p.input) + (outputM * p.output);
+}
+
+function calcTTSCost(volume) {
+    return volume * 0.015;
+}
+
+function calcSTTCost(volume) {
+    return volume * 0.006;
+}
+
+function formatMoney(v) {
+    if (v >= 1_000_000) return '$' + (v / 1_000_000).toFixed(1) + 'M';
+    if (v >= 1_000) return '$' + (v / 1_000).toFixed(1) + 'K';
+    return '$' + v.toFixed(0);
+}
+
+function formatMoneyFull(v) {
+    return '$' + v.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
+}
+
+// ============================================================
+// Update all
+// ============================================================
+function update() {
+    const category = document.querySelector('.category-btn.active').dataset.category;
+    const volume = parseInt(document.getElementById('volumeSlider').value);
+    const singleModel = document.getElementById('singleModel').value;
+    const bronzePct = parseInt(document.getElementById('bronzePct').value) / 100;
+    const silverPct = parseInt(document.getElementById('silverPct').value) / 100;
+    const goldPct = parseInt(document.getElementById('goldPct').value) / 100;
+
+    const profile = CATEGORIES[category];
+    let inputTok = profile.input;
+    let outputTok = profile.output;
+
+    // Override with sliders
+    inputTok = parseInt(document.getElementById('inputTokens').value);
+    outputTok = parseInt(document.getElementById('outputTokens').value);
+
+    document.getElementById('tokenProfileDesc').textContent = profile.desc;
+
+    // Calculate single model cost
+    let singleCost = 0;
+    if (category === 'text-to-speech') {
+        singleCost = calcTTSCost(volume);
+    } else if (category === 'speech-to-text') {
+        singleCost = calcSTTCost(volume);
+    } else {
+        singleCost = calcCost(singleModel, inputTok, outputTok, volume);
+    }
+
+    // Calculate routed cost
+    let routedCost = 0;
+    if (category === 'text-to-speech') {
+        routedCost = calcTTSCost(volume);
+    } else if (category === 'speech-to-text') {
+        routedCost = calcSTTCost(volume);
+    } else {
+        const bronzeVol = Math.round(volume * bronzePct);
+        const silverVol = Math.round(volume * silverPct);
+        const goldVol = Math.round(volume * goldPct);
+
+        routedCost += calcTierCost('bronze', inputTok, outputTok, bronzeVol);
+        routedCost += calcTierCost('silver', inputTok, outputTok, silverVol);
+        routedCost += calcTierCost('gold', inputTok, outputTok, goldVol);
+    }
+
+    // Savings
+    const savings = singleCost - routedCost;
+    const savingsPct = singleCost > 0 ? ((savings / singleCost) * 100) : 0;
+
+    // Update UI
+    document.getElementById('singleCost').textContent = formatMoney(singleCost);
+    document.getElementById('routedCost').textContent = formatMoney(routedCost);
+    document.getElementById('singleModelName').textContent = PRICING.single[singleModel]?.name || '';
+    document.getElementById('tierSummary').textContent =
+        `${(bronzePct*100).toFixed(0)}% Bronze · ${(silverPct*100).toFixed(0)}% Prata · ${(goldPct*100).toFixed(0)}% Ouro`;
+
+    const badge = document.getElementById('savingsBadge');
+    if (savings > 0) {
+        badge.textContent = `💰 ${formatMoney(savings)} (${savingsPct.toFixed(0)}%)`;
+        badge.className = 'savings-badge text-green';
+    } else if (savings < 0) {
+        badge.textContent = `📈 ${formatMoney(Math.abs(savings))} mais caro`;
+        badge.className = 'savings-badge text-red';
+    } else {
+        badge.textContent = '— Sem diferença';
+        badge.className = 'savings-badge text-muted';
+    }
+    document.getElementById('savingsDetail').textContent =
+        savings > 0
+            ? `Economia de ${formatMoneyFull(savings)}/mês com roteamento`
+            : `Roteamento não é vantajoso para esta categoria`;
+
+    // Per-tier detail
+    const bv = Math.round(volume * bronzePct);
+    const sv = Math.round(volume * silverPct);
+    const gv = Math.round(volume * goldPct);
+
+    if (category === 'text-to-speech' || category === 'speech-to-text') {
+        document.getElementById('bronzeDetail').textContent = `${(bronzePct*100).toFixed(0)}% · ${formatMoneyFull(0)}`;
+        document.getElementById('silverDetail').textContent = `${(silverPct*100).toFixed(0)}% · ${formatMoneyFull(0)}`;
+        document.getElementById('goldDetail').textContent = `${(goldPct*100).toFixed(0)}% · ${formatMoneyFull(0)}`;
+        document.getElementById('totalRoutedDetail').textContent = formatMoneyFull(routedCost);
+    } else {
+        const bc = calcTierCost('bronze', inputTok, outputTok, bv);
+        const sc = calcTierCost('silver', inputTok, outputTok, sv);
+        const gc = calcTierCost('gold', inputTok, outputTok, gv);
+        document.getElementById('bronzeDetail').textContent = `${(bronzePct*100).toFixed(0)}% · ${formatMoneyFull(bc)}`;
+        document.getElementById('silverDetail').textContent = `${(silverPct*100).toFixed(0)}% · ${formatMoneyFull(sc)}`;
+        document.getElementById('goldDetail').textContent = `${(goldPct*100).toFixed(0)}% · ${formatMoneyFull(gc)}`;
+        document.getElementById('totalRoutedDetail').textContent = formatMoneyFull(routedCost);
+    }
+    document.getElementById('singleDetail').textContent = formatMoneyFull(singleCost);
+
+    // Tier bar
+    const totalPct = bronzePct + silverPct + goldPct;
+    const bp = (bronzePct / totalPct * 100);
+    const sp = (silverPct / totalPct * 100);
+    const gp = (goldPct / totalPct * 100);
+    document.getElementById('bronzeBar').style.width = bp + '%';
+    document.getElementById('silverBar').style.width = sp + '%';
+    document.getElementById('goldBar').style.width = gp + '%';
+
+    // Annual
+    document.getElementById('annualSingle').textContent = formatMoneyFull(singleCost * 12);
+    document.getElementById('annualRouted').textContent = formatMoneyFull(routedCost * 12);
+
+    // Chart
+    if (costChart) {
+        costChart.data.datasets[0].data = [singleCost, routedCost];
+        costChart.update();
+    }
+}
+
+// ============================================================
+// Event binding
+// ============================================================
+
+// Category buttons
+document.querySelectorAll('.category-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.category-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const cat = btn.dataset.category;
+        const p = CATEGORIES[cat];
+        if (cat === 'text-to-speech') {
+            document.getElementById('inputTokens').value = p.input;
+            document.getElementById('outputTokens').value = 100;
+        } else if (cat === 'speech-to-text') {
+            document.getElementById('inputTokens').value = 1000;
+            document.getElementById('outputTokens').value = p.output;
+        } else if (cat === 'code-gen') {
+            document.getElementById('inputTokens').value = p.input;
+            document.getElementById('outputTokens').value = p.output;
+        } else {
+            document.getElementById('inputTokens').value = p.input;
+            document.getElementById('outputTokens').value = p.output;
+        }
+        document.getElementById('inputTokensDisplay').textContent = parseInt(document.getElementById('inputTokens').value).toLocaleString();
+        document.getElementById('outputTokensDisplay').textContent = parseInt(document.getElementById('outputTokens').value).toLocaleString();
+        update();
+    });
+});
+
+// Sliders
+['volumeSlider','inputTokens','outputTokens','bronzePct','silverPct','goldPct'].forEach(id => {
+    const el = document.getElementById(id);
+    const displayId = id + 'Display';
+    const disp = document.getElementById(displayId);
+    if (disp) {
+        el.addEventListener('input', () => {
+            const val = parseInt(el.value);
+            disp.textContent = id === 'volumeSlider' ? val.toLocaleString() : val.toLocaleString();
+            // Keep bronze+silver+gold <= 100%
+            if (id === 'bronzePct' || id === 'silverPct' || id === 'goldPct') {
+                const b = parseInt(document.getElementById('bronzePct').value);
+                const s = parseInt(document.getElementById('silverPct').value);
+                const g = parseInt(document.getElementById('goldPct').value);
+                if (b + s + g > 100) {
+                    const diff = (b + s + g) - 100;
+                    if (id === 'bronzePct') {
+                        document.getElementById('bronzePct').value = Math.max(0, b - diff);
+                        document.getElementById('bronzePctDisplay').textContent = document.getElementById('bronzePct').value + '%';
+                    } else if (id === 'silverPct') {
+                        document.getElementById('silverPct').value = Math.max(0, s - diff);
+                        document.getElementById('silverPctDisplay').textContent = document.getElementById('silverPct').value + '%';
+                    } else {
+                        document.getElementById('goldPct').value = Math.max(0, g - diff);
+                        document.getElementById('goldPctDisplay').textContent = document.getElementById('goldPct').value + '%';
+                    }
+                }
+            }
+            update();
+        });
+    }
+});
+
+// Select
+document.getElementById('singleModel').addEventListener('change', update);
+
+// Volume presets
+document.querySelectorAll('[data-volume]').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-volume]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('volumeSlider').value = parseInt(btn.dataset.volume);
+        document.getElementById('volumeDisplay').textContent = parseInt(btn.dataset.volume).toLocaleString();
+        update();
+    });
+});
+
+// Tier presets
+document.querySelectorAll('[data-tiers]').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-tiers]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const [b, s, g] = btn.dataset.tiers.split('-').map(Number);
+        document.getElementById('bronzePct').value = b;
+        document.getElementById('silverPct').value = s;
+        document.getElementById('goldPct').value = g;
+        document.getElementById('bronzePctDisplay').textContent = b + '%';
+        document.getElementById('silverPctDisplay').textContent = s + '%';
+        document.getElementById('goldPctDisplay').textContent = g + '%';
+        update();
+    });
+});
+
+// ============================================================
+// Init
+// ============================================================
+initChart();
+update();
+</script>
+
+</body>
+</html>
